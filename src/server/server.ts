@@ -18,6 +18,7 @@ import {
   type ConversationRecord,
   type ConversationStore,
 } from "../conversation/store";
+import { isTransient, llmErrorCategory } from "../llm/reliability";
 import { routeMessage, type Router } from "../llm/router";
 import { interpretWorkflowTurn, type WorkflowInterpreter } from "../llm/workflowInterpreter";
 import {
@@ -37,6 +38,8 @@ const ERROR_MESSAGES = {
   invalidRequest: "Die Anfrage ist ungültig.",
   notFound: "Nicht gefunden.",
   internal: "Es ist ein Fehler aufgetreten. Bitte versuchen Sie es später erneut.",
+  /** A transient LLM failure: nothing was changed and the same message can be sent again. */
+  unavailable: "Der Assistent ist gerade nicht erreichbar. Bitte versuchen Sie es in einem Moment erneut.",
 } as const;
 
 class RequestError extends Error {}
@@ -205,8 +208,14 @@ async function handleChat(
     } satisfies ChatApiResponse;
     sendJson(res, 200, body);
   } catch (error) {
-    log.error("chat.error", { durationMs: elapsedMs(start), ...describeError(error) });
-    sendJson(res, 500, { error: ERROR_MESSAGES.internal });
+    // Nothing was stored for this turn: state and history are as before, so the client can resend.
+    const category = llmErrorCategory(error);
+    log.error("chat.error", { durationMs: elapsedMs(start), ...describeError(error), llmCategory: category });
+    if (category !== null && isTransient(category)) {
+      sendJson(res, 503, { error: ERROR_MESSAGES.unavailable });
+    } else {
+      sendJson(res, 500, { error: ERROR_MESSAGES.internal });
+    }
   }
 }
 
@@ -216,9 +225,12 @@ async function handleChat(
  */
 export function createChatServer(dependencies: ChatServerDependencies = {}): Server {
   const resolved: ResolvedDependencies = {
-    route: dependencies.route ?? routeMessage,
+    route: dependencies.route ?? ((message, call) => routeMessage(message, undefined, call)),
     abschlag: dependencies.abschlag ?? createInMemoryAbschlagService(),
-    interpret: dependencies.interpret === undefined ? interpretWorkflowTurn : dependencies.interpret,
+    interpret:
+      dependencies.interpret === undefined
+        ? (message, context, call) => interpretWorkflowTurn(message, context, undefined, call)
+        : dependencies.interpret,
     store: dependencies.store ?? createInMemoryConversationStore(),
     newOperationId: dependencies.newOperationId ?? randomUUID,
   };

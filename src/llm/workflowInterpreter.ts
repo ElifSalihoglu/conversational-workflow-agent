@@ -5,7 +5,8 @@ import type { ConversationMessage } from "../conversation/history";
 import type { WorkflowSlot } from "../contract/chatApi";
 import { FAQ } from "../data/faq";
 import { FAQ_IDS, type FaqId } from "../domain/faq";
-import { getOpenAIClient, requestStructuredOutput } from "./openai";
+import { getOpenAIClient, requestStructuredOutput, responseFailureCategory } from "./openai";
+import type { LlmCallContext, LlmErrorCategory } from "./reliability";
 
 /**
  * Safe, explicit context for interpreting a message inside an active
@@ -43,15 +44,21 @@ export type WorkflowInterpretation =
   /** Nothing usable; the workflow asks again. */
   | { readonly kind: "UNCLEAR" };
 
+/** `call` carries the logger and the turn deadline for the LLM request; fakes may ignore it. */
 export type WorkflowInterpreter = (
   message: string,
   context: WorkflowContext,
+  call?: LlmCallContext,
 ) => Promise<WorkflowInterpretation>;
 
 export class WorkflowInterpreterError extends Error {
-  constructor(message: string, options?: { cause?: unknown }) {
+  /** Why the request failed, when known; see llmErrorCategory. */
+  readonly category: LlmErrorCategory | undefined;
+
+  constructor(message: string, options?: { cause?: unknown; category?: LlmErrorCategory }) {
     super(message, options);
     this.name = "WorkflowInterpreterError";
+    this.category = options?.category;
   }
 }
 
@@ -120,6 +127,7 @@ export async function interpretWorkflowTurn(
   message: string,
   context: WorkflowContext,
   client: OpenAI = getOpenAIClient(),
+  call: LlmCallContext = {},
 ): Promise<WorkflowInterpretation> {
   const response = await requestStructuredOutput(
     client,
@@ -128,11 +136,15 @@ export async function interpretWorkflowTurn(
       input: JSON.stringify({ context, message }),
       schema: InterpreterOutputSchema,
       name: "workflow_interpretation",
+      component: "interpreter",
     },
-    (cause) => new WorkflowInterpreterError("Interpretation request failed", { cause }),
+    (cause, category) => new WorkflowInterpreterError("Interpretation request failed", { cause, category }),
+    call,
   );
   if (response.status !== "completed" || response.output_parsed === null) {
-    throw new WorkflowInterpreterError("Interpretation returned no usable output");
+    throw new WorkflowInterpreterError("Interpretation returned no usable output", {
+      category: responseFailureCategory(response) ?? "invalid_output",
+    });
   }
   return toWorkflowInterpretation(response.output_parsed);
 }

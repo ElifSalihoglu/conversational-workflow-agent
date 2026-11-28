@@ -48,7 +48,8 @@ Every reply text is an approved FAQ answer or a fixed template; the model never 
 ## LLM integration
 
 - **Two components**, both using OpenAI structured outputs (strict JSON schema, validated with Zod): an entry router for new requests, and a workflow interpreter used only for messages the parser cannot resolve.
-- **Model configuration:** `gpt-5.4-mini` by default; set `OPENAI_MODEL` to change it. Both components share one client and request helper (`src/llm/openai.ts`).
+- **Configuration:** `gpt-5.4-mini` by default (`OPENAI_MODEL`). Both components share one client and request helper (`src/llm/openai.ts`).
+- **Reliability:** one time budget per chat turn (`OPENAI_TOTAL_TIMEOUT_MS`, 20 s), a per-attempt timeout (`OPENAI_TIMEOUT_MS`, 10 s), and up to 3 attempts (`OPENAI_MAX_ATTEMPTS`) for transient failures only, with backoff and `Retry-After` limits. If the interpreter is unavailable, the turn keeps only parser-validated values and neither authenticates nor executes; if the router is, the API answers 503 (without `Retry-After`) and nothing is stored.
 - **Model output is an untrusted proposal.** FAQ ids are keys into the catalog, amounts and credentials must appear literally in the message, and inconsistent output resolves to the safe side.
 
 ## Deterministic execution
@@ -58,10 +59,10 @@ Parsing of simple values, validation, authentication, the ±30 % rule (in intege
 ## Testing
 
 ```bash
-npm test    # 308 tests in 14 files, no API key or network needed
+npm test    # 405 tests in 18 files, no API key or network needed
 ```
 
-- **Verified:** the deterministic tests (latest run: 308 passed, 0 skipped), backend typecheck, frontend lint and build, and `npm audit` (no findings at the last check).
+- **Verified:** the deterministic tests (latest run: 405 passed, 0 skipped, mocked clients), backend typecheck, frontend lint and build, and `npm audit` (no findings at the last check).
 - **Not measured:** how well the real model routes questions with the current FAQ catalog. The paid evals (`npm run eval:faq`, `npm run eval:faq:hard`) exist but have no recorded results. See [docs/evaluation.md](docs/evaluation.md).
 
 ## Quick start
@@ -70,7 +71,7 @@ Requires Node.js `^20.19.0`, `^22.13.0` or `>=24`, and an OpenAI API key (not ne
 
 ```bash
 npm install
-cp .env.example .env           # set OPENAI_API_KEY; optionally OPENAI_MODEL
+cp .env.example .env           # set OPENAI_API_KEY; optional OPENAI_* settings are listed there
 npm start                      # API on http://127.0.0.1:3000
 
 cd frontend && npm install
@@ -87,7 +88,7 @@ A demonstration project, not a production system.
 - **In-memory state:** conversations, scheduled changes and idempotency records are lost on restart, not shared between instances, and never expire. Concurrent requests are not serialised.
 - **Scheduled changes never take effect**, callbacks are not sent anywhere, and "one change per quarter" is only stated in the FAQ, not enforced.
 - **Minimal authentication**, no rate limiting, no API authentication; the server binds to `127.0.0.1` only.
-- **No application-level timeout or retry policy** for OpenAI calls.
+- **OpenAI failures** are retried only briefly and only if transient; timed-out requests may still be billed. Reliability is tested with mocks, not against the live API.
 - **Small evaluation** and no frontend tests.
 
 Full lists: [architecture](docs/architecture.md#known-limitations) and [security](docs/security.md#not-implemented).

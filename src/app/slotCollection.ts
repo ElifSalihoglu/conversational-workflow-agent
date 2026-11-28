@@ -32,6 +32,11 @@ export type TurnInput = {
   readonly proposedAmount: number | null;
   /** This message put the workflow on hold (acknowledged while values are still missing). */
   readonly deferredNow: boolean;
+  /**
+   * The interpreter was needed but failed: nothing it could have proposed was used,
+   * and this turn must not authenticate or execute (see processMessage).
+   */
+  readonly interpretationUnavailable: boolean;
 };
 
 /**

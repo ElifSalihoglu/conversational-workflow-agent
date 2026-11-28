@@ -64,6 +64,7 @@ Every turn runs: extract candidates → verify and validate → merge into state
 
 - **Interruptions** (a FAQ question, an unsupported question, small talk) leave the workflow unchanged. The agent answers, then asks for what is still missing. If a message has labelled values, they are kept and not dropped for the question.
 - **Cancel** ends the workflow without a side effect. Phrases such as "abbrechen" or "vergiss es" are matched deterministically on the whole message; the interpreter can also report `CANCEL` for free wording such as "doch nicht". It is the only transition model output can trigger directly, and it has no side effect.
+- **Unavailable interpreter.** If a message needs the interpreter and it fails temporarily, the turn keeps only values the parser validated on its own, authenticates nothing and executes nothing (the message might hide a cancellation, a correction or a go-ahead), and says so. A workflow that is complete at that point goes on hold. See [reliability](architecture.md#reliability).
 - **Execution hold.** "bitte noch nichts ändern" or "bitte noch warten" puts the workflow on hold: collection and authentication continue, but nothing runs until an explicit go-ahead such as "jetzt ändern". Only regular expressions in `slots.ts` set or clear the hold, never the model, and a negated message is never a go-ahead.
 
 ## The business operation

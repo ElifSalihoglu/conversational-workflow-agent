@@ -8,7 +8,7 @@ Two different things are checked here: deterministic behaviour of the code (test
 npm test
 ```
 
-The LLM components are replaced by fakes, so the tests need no API key and no network, and `OPENAI_API_KEY` can be unset. Latest run: **308 tests in 14 files (69 suites), 308 passed, 0 failed, 0 skipped.** The suite runs in a few seconds.
+The LLM components are replaced by fakes, so the tests need no API key and no network, and `OPENAI_API_KEY` can be unset. Latest run: **405 tests in 18 files (91 suites), 405 passed, 0 failed, 0 skipped.** The suite runs in a few seconds.
 
 `npm test` runs `scripts/run-tests.mjs`. It finds every `*.test.ts` file under `src/` itself, so discovery does not depend on shell globbing or the Node version, and it fails if no file is found. Tests sit next to the code they cover.
 
@@ -16,11 +16,11 @@ The LLM components are replaced by fakes, so the tests need no API key and no ne
 |---|---|---|---|
 | Business operation | `abschlagChange.test.ts`, `abschlagService.test.ts`, `domain/abschlag.test.ts`, `data/customers.test.ts` | 61 | ±30 % boundaries for both customers to the cent, authentication, current vs. scheduled, idempotency, invalid amounts |
 | Parsing | `slots.test.ts` | 36 | Labelled and bare values, corrections, relative amounts, reclassification, cancel and hold cues |
-| Workflow | `chat.test.ts`, `abschlagWorkflow.regression.test.ts`, `conversationContext.test.ts`, `executionHold.test.ts`, `smallTalk.test.ts` | 175 | Multi-turn changes, small talk with and without an active workflow, FAQ interruption, cancel, execution hold, authentication lock, retry with the same `operationId`, history masking, a misbehaving fake interpreter and prompt-injection messages |
-| HTTP | `server/server.test.ts`, `server/conversationMemory.test.ts` | 17 | API contract, conversation isolation, history bounds, request validation, log and error privacy |
-| LLM plumbing | `llm/openai.test.ts`, `llm/router.test.ts` | 19 | `OPENAI_MODEL` resolution, request parameters, `RouterError` and `WorkflowInterpreterError` messages and cause chains, output normalisation; fake client, no network |
+| Workflow | `chat.test.ts`, `abschlagWorkflow.regression.test.ts`, `conversationContext.test.ts`, `executionHold.test.ts`, `smallTalk.test.ts`, `llmFailure.test.ts` | 195 | Multi-turn changes, small talk with and without an active workflow, FAQ interruption, cancel, execution hold, authentication lock, retry with the same `operationId`, history masking, a misbehaving fake interpreter and prompt-injection messages |
+| HTTP | `server/server.test.ts`, `server/conversationMemory.test.ts`, `server/llmFailure.test.ts` | 23 | API contract, conversation isolation, history bounds, request validation, log and error privacy |
+| LLM plumbing and reliability | `llm/openai.test.ts`, `llm/router.test.ts`, `llm/reliability.test.ts`, `llm/requestReliability.test.ts` | 90 | `OPENAI_*` configuration and validation, error classification, retries, backoff, `Retry-After`, per-attempt and shared deadlines (including the early-timer race), cancellation and timer cleanup, late results of abandoned attempts, monotonic versus wall-clock time, retry exhaustion, permanent failures, the logged outcome of refusals and incomplete or invalid output, preserved error classes and cause chains, log privacy; fake clients and fake time, no network |
 
-Per-area counts add up to the total of 308.
+Per-area counts add up to the total of 405. The workflow, HTTP and LLM tests also cover the failure scenarios: transient and permanent LLM failures, interpreter degradation (no unresolved value is applied, labelled values survive, and an unresolved turn neither authenticates nor executes, so a possible cancellation, correction or go-ahead cannot be acted on), a failed turn leaving state and history untouched, a resend completing the change once, and one shared deadline per turn.
 
 What the tests do **not** show: how the real model behaves. They prove that the code handles any proposal safely, not that the model proposes the right thing.
 
@@ -44,7 +44,9 @@ These run the real entry router (`routeMessage`) against the OpenAI API, so they
 
 | Claim | Status |
 |---|---|
-| Business rules, parsing, workflow transitions, idempotency, privacy of logs | Verified by the 308 deterministic tests (latest run: all passed) |
+| Business rules, parsing, workflow transitions, idempotency, privacy of logs, retry and timeout logic, failure handling | Verified by the 405 deterministic tests (latest run: all passed), using mocked clients and fake time |
+| Behaviour against the real OpenAI API under rate limits, outages and slow responses | **Not tested**: no live calls were made. The error classes and headers are taken from the installed SDK's source, and the refusal response shape and token-usage fields from its types |
+| Token usage totals | Logged usage is what returned responses report; failed attempts report none, so it is not the total billed |
 | TypeScript strictness of backend and `eval/` | `npm run typecheck` passes |
 | Frontend lints and builds | `npm run lint` and `npm run build` pass in `frontend/` |
 | `npm audit` (both packages, including production-only) | No findings at the last check; re-run before publishing |

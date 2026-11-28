@@ -50,4 +50,7 @@ export const WORKFLOW_MESSAGES = {
     `Ihre Angaben für die Änderung auf ${euro.format(amount)} sind vollständig. Ich habe noch nichts geändert. Wenn ich fortfahren soll, schreiben Sie bitte „jetzt ändern“; zum Abbrechen „abbrechen“.`,
   /** A defer request while information is still missing. */
   deferNoted: "Verstanden, ich nehme noch keine Änderung vor, bis Sie es bestätigen.",
+  /** The language model is unavailable for this message; nothing from it was used. */
+  interpretationUnavailable:
+    "Ich kann Ihre Nachricht gerade nicht auswerten. Bitte versuchen Sie es noch einmal oder nennen Sie den Wert direkt.",
 } as const;
