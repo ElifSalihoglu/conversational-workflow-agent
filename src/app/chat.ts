@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { getFaqAnswer } from "../data/faq";
 import type { ConversationMessage } from "../conversation/history";
 import { IDLE, type ConversationState } from "../conversation/state";
+import type { ConversationGenerator } from "../llm/conversation";
 import type { Router } from "../llm/router";
 import type { WorkflowInterpreter } from "../llm/workflowInterpreter";
 import { createTurnContext } from "../llm/reliability";
@@ -18,6 +19,8 @@ import {
   SMALL_TALK_WORKFLOW_ACKNOWLEDGEMENTS,
   detectSmallTalk,
 } from "./smallTalk";
+import { hasTransactionalSignal } from "./conversationGuard";
+import { answerGeneral } from "./generalConversation";
 import { WORKFLOW_MESSAGES } from "./workflowMessages";
 
 export type { AccountStatus, ChatResponse } from "../contract/chatApi";
@@ -35,6 +38,8 @@ export type ChatDependencies = {
   readonly abschlag: AbschlagService;
   /** Optional context-aware interpreter for workflow messages the parser cannot resolve. */
   readonly interpret?: WorkflowInterpreter;
+  /** Optional general conversation generator; without it general questions get the fixed fallback. */
+  readonly converse?: ConversationGenerator;
   /** Generates the operationId for a new workflow; injectable for tests. */
   readonly newOperationId?: () => string;
   readonly log?: EventLogger;
@@ -48,11 +53,14 @@ export type ChatDependencies = {
  * - Active workflow: handled from state; the entry router is NOT called.
  *   Messages the parser cannot resolve may be interpreted in context
  *   (recent `history` + safe workflow summary), e.g. a FAQ question.
- * - Otherwise: the LLM router proposes FAQ / CHANGE_ABSCHLAG / UNSUPPORTED,
- *   and code decides what to reply. FAQ replies are always the approved text.
+ * - Otherwise: the LLM router proposes FAQ / CHANGE_ABSCHLAG / GENERAL /
+ *   UNSUPPORTED / UNCLEAR, and code decides what to reply. FAQ replies are
+ *   always the approved text. GENERAL goes to the general conversation
+ *   generator (no workflow, no customer data); ambiguous mixes are clarified.
  *
  * `state` is the authoritative workflow state; `history` is bounded,
- * untrusted context only. Returns the reply and the next state; storing the
+ * untrusted context only; `chatContext` is the generator's separate,
+ * redacted context of general turns. Returns the reply and the next state; storing the
  * state and recording the exchange in the history is the caller's job.
  * Router and service errors are propagated to the caller. So are interpreter
  * errors, except failures that can go away or concern only one message: those
@@ -66,14 +74,23 @@ export async function handleChatMessage(
     route,
     abschlag,
     interpret,
+    converse,
     newOperationId = randomUUID,
     log = noopLogger,
   }: ChatDependencies,
   history: readonly ConversationMessage[] = [],
+  chatContext: readonly ConversationMessage[] = [],
 ): Promise<ChatTurn> {
   // One logger and one time budget for every LLM call of this turn (router, then interpreter).
   const llm = createTurnContext(log);
-  const workflowDeps = { abschlag, log, llm, ...(interpret ? { interpret } : {}) };
+  const workflowDeps = {
+    abschlag,
+    log,
+    llm,
+    chatContext,
+    ...(interpret ? { interpret } : {}),
+    ...(converse ? { converse } : {}),
+  };
   // Exact whole-message match only; mixed messages continue below unchanged.
   const smallTalk = detectSmallTalk(message);
 
@@ -94,7 +111,7 @@ export async function handleChatMessage(
   }
 
   const start = performance.now();
-  const decision = await route(message, llm);
+  const decision = await route(message, llm, history);
   log.info("conversation.route", {
     intent: decision.intent,
     faqId: decision.intent === "FAQ" ? decision.faqId : null,
@@ -110,6 +127,27 @@ export async function handleChatMessage(
       };
     case "CHANGE_ABSCHLAG":
       return startChangeAbschlag(decision.requestedAmount, message, newOperationId(), workflowDeps, history);
+    case "GENERAL": {
+      // A general question that also carries a change request or credentials is ambiguous: clarified, not answered.
+      if (hasTransactionalSignal(message)) {
+        return { response: { type: "clarification", reply: WORKFLOW_MESSAGES.mixedIntent }, state: IDLE };
+      }
+      const general = await answerGeneral(message, {
+        converse,
+        chatContext,
+        log,
+        llm,
+        declineReply: FAQ_FALLBACK_MESSAGE,
+        unavailableReply: WORKFLOW_MESSAGES.generalUnavailable,
+      });
+      return {
+        response: general.response,
+        state: IDLE,
+        ...(general.chatContext === undefined ? {} : { chatContext: general.chatContext }),
+      };
+    }
+    case "UNCLEAR":
+      return { response: { type: "clarification", reply: WORKFLOW_MESSAGES.unclear }, state: IDLE };
     case "UNSUPPORTED":
       return { response: { type: "fallback", reply: FAQ_FALLBACK_MESSAGE }, state: IDLE };
   }

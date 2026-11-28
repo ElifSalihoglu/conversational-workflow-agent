@@ -2,13 +2,15 @@ import type { ConversationMessage } from "./history";
 import type { ConversationState } from "./state";
 
 /**
- * Everything kept per conversationId, as two separate parts:
- * - state:   authoritative workflow state (truth for rules and side effects);
- * - history: bounded, digit-masked recent messages (context for interpretation).
+ * Everything kept per conversationId, as three separate parts:
+ * - state:       authoritative workflow state (truth for rules and side effects);
+ * - history:     bounded, digit-masked recent messages (context for the router and interpreter);
+ * - chatContext: bounded, redacted general-conversation turns only (context for the generator).
  */
 export type ConversationRecord = {
   readonly state: ConversationState;
   readonly history: readonly ConversationMessage[];
+  readonly chatContext: readonly ConversationMessage[];
 };
 
 /**

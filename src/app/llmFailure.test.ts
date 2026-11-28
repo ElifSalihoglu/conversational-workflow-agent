@@ -257,11 +257,10 @@ describe("interpreter failure: unresolved input cannot authenticate or execute",
     const route = async () => changeTo(null);
     const degraded = await converse(messages, { interpret: transient, route });
     assert.deepEqual(degraded.abschlag.appliedEffects, [], "nothing executed");
-    assert.equal(degraded.last.response.type, "workflow_on_hold");
-    assert.equal(degraded.last.response.reply, ON_HOLD_90);
+    // "nicht auf 90 Euro" rejects the 90: it is not kept, so there is nothing to hold or execute.
+    assert.equal(degraded.last.response.type, "workflow_prompt");
     const workflow = workflowOf(degraded.last.state);
-    assert.equal(workflow.requestedAmount, 90, "the parser's labelled value is kept");
-    assert.equal(workflow.executionOnHold, true, "but nothing runs until an explicit go-ahead");
+    assert.equal(workflow.requestedAmount, null, "a rejected amount is not kept");
 
     // With the interpreter available the same message is a cancellation.
     const cancelling: WorkflowInterpreter = async () => ({ kind: "CANCEL" });
@@ -269,10 +268,10 @@ describe("interpreter failure: unresolved input cannot authenticate or execute",
     assert.equal(control.last.response.type, "workflow_cancelled");
     assert.deepEqual(control.abschlag.appliedEffects, []);
 
-    // Only the explicit go-ahead executes, with the kept amount.
+    // A go-ahead cannot execute the rejected amount either.
     const proceeded = await converse([...messages, "jetzt ändern"], { interpret: transient, route });
-    assert.equal(proceeded.last.response.type, "abschlag_changed");
-    assert.deepEqual(proceeded.abschlag.appliedEffects.map((e) => e.operationId), ["op-1"]);
+    assert.deepEqual(proceeded.abschlag.appliedEffects, []);
+    assert.equal(workflowOf(proceeded.last.state).requestedAmount, null);
   });
 
   it("completing the credentials in an unresolved message does not authenticate or execute", async () => {

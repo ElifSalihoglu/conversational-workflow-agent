@@ -1,30 +1,51 @@
-import type { AccountStatus, ChatResponse, WorkflowSlot } from "../contract/chatApi";
+import type {
+  AccountStatus,
+  ChatResponse,
+  WorkflowSlot,
+} from "../contract/chatApi";
 import { authenticateCustomer } from "../data/customers";
 import { isSameAbschlagAmount } from "../domain/abschlag";
 import type { Customer } from "../domain/customer";
 import {
   IDLE,
+  knownCredentialValues,
   missingSlots,
   type ChangeAbschlagWorkflow,
   type ConversationState,
 } from "../conversation/state";
 import type { ConversationMessage } from "../conversation/history";
 import { getFaqAnswer } from "../data/faq";
+import type { ConversationGenerator } from "../llm/conversation";
 import type {
   WorkflowContext,
   WorkflowInterpretation,
   WorkflowInterpreter,
 } from "../llm/workflowInterpreter";
-import { isDegradable, llmErrorCategory, type LlmCallContext } from "../llm/reliability";
+import {
+  isDegradable,
+  llmErrorCategory,
+  type LlmCallContext,
+} from "../llm/reliability";
 import { elapsedMs, type EventLogger } from "../observability/logger";
 import { executeAuthenticatedAbschlagChange } from "./abschlagChange";
+import { isResumeCue } from "./conversationGuard";
+import { answerGeneral } from "./generalConversation";
 import type { AbschlagService } from "./abschlagService";
 import { WORKFLOW_MESSAGES } from "./workflowMessages";
-import { collectCandidates, mergeCandidates, reclassifyCredential, type TurnInput } from "./slotCollection";
 import {
+  collectCandidates,
+  mergeCandidates,
+  reclassifyCredential,
+  type TurnInput,
+} from "./slotCollection";
+import {
+  amountHasChangeEvidence,
+  rejectedAmounts,
+  rejectsAmount,
   extractSlots,
   executionCue,
   isCancelRequest,
+  isUnambiguousSlotInput,
   type SlotCandidates,
   type SlotExtraction,
 } from "./slots";
@@ -47,6 +68,8 @@ export type ChatTurn = {
   readonly state: ConversationState;
   /** Set only when this turn changes the verification status shown to the client. */
   readonly account?: AccountStatus;
+  /** Set only when a generated general answer was shown: the generator's updated context. */
+  readonly chatContext?: readonly ConversationMessage[];
 };
 
 export type WorkflowDependencies = {
@@ -56,6 +79,10 @@ export type WorkflowDependencies = {
   readonly log: EventLogger;
   /** Logger and turn deadline handed to LLM calls, so one turn has one shared time budget. */
   readonly llm?: LlmCallContext;
+  /** General conversation generator; without it a general question gets the fixed fallback. */
+  readonly converse?: ConversationGenerator;
+  /** The generator's own short context (general turns only, redacted). */
+  readonly chatContext?: readonly ConversationMessage[];
 };
 
 const UNVERIFIED: AccountStatus = { verified: false };
@@ -65,17 +92,27 @@ function active(workflow: ChangeAbschlagWorkflow): ConversationState {
 }
 
 const verifiedAccount = (
-  customer: Customer | { readonly customerId: string; readonly currentAmount: number },
+  customer:
+    Customer | { readonly customerId: string; readonly currentAmount: number },
 ): AccountStatus =>
   "kundennummer" in customer
-    ? { verified: true, kundennummer: customer.kundennummer, abschlag: customer.abschlag }
-    : { verified: true, kundennummer: customer.customerId, abschlag: customer.currentAmount };
+    ? {
+        verified: true,
+        kundennummer: customer.kundennummer,
+        abschlag: customer.abschlag,
+      }
+    : {
+        verified: true,
+        kundennummer: customer.customerId,
+        abschlag: customer.currentAmount,
+      };
 
 /**
  * The slot the workflow asks for next, or null when everything is collected.
  * An active workflow misses at least one slot unless execution is on hold.
  */
-const nextSlot = (workflow: ChangeAbschlagWorkflow): WorkflowSlot | null => missingSlots(workflow)[0] ?? null;
+const nextSlot = (workflow: ChangeAbschlagWorkflow): WorkflowSlot | null =>
+  missingSlots(workflow)[0] ?? null;
 
 /**
  * What the workflow still needs: the next slot (as a question, or as a
@@ -89,9 +126,16 @@ function pendingResponse(
   // missingSlots lists "amount" while it is null, so "nothing missing" implies a known amount.
   const slot = nextSlot(workflow) ?? "amount";
   if (workflow.requestedAmount !== null && nextSlot(workflow) === null) {
-    return { type: "workflow_on_hold", reply: `${prefix}${WORKFLOW_MESSAGES.onHold(workflow.requestedAmount)}` };
+    return {
+      type: "workflow_on_hold",
+      reply: `${prefix}${WORKFLOW_MESSAGES.onHold(workflow.requestedAmount)}`,
+    };
   }
-  return { type: "workflow_prompt", reply: `${prefix}${WORKFLOW_MESSAGES[style][slot]}`, awaiting: slot };
+  return {
+    type: "workflow_prompt",
+    reply: `${prefix}${WORKFLOW_MESSAGES[style][slot]}`,
+    awaiting: slot,
+  };
 }
 
 /** Starts a new workflow after the router proposed CHANGE_ABSCHLAG. */
@@ -111,21 +155,48 @@ export async function startChangeAbschlag(
     executionOnHold: executionCue(message) === "defer",
     operationId,
   };
-  deps.log.info("workflow.started", { workflowType: workflow.type, operationId });
-  if (workflow.executionOnHold) deps.log.info("workflow.execution_deferred", { operationId });
-  const extraction = extractSlots(message, nextSlot(workflow));
+  deps.log.info("workflow.started", {
+    workflowType: workflow.type,
+    operationId,
+  });
+  if (workflow.executionOnHold)
+    deps.log.info("workflow.execution_deferred", { operationId });
+  const parsedStart = extractSlots(message, nextSlot(workflow));
+  // "Nicht 90 Euro": a rejected amount is never taken from the first message.
+  const extraction: SlotExtraction =
+    parsedStart.candidates.amount !== undefined && rejectsAmount(message)
+      ? { ...parsedStart, candidates: withoutAmount(parsedStart.candidates) }
+      : parsedStart;
   // The router already interpreted this message; the interpreter only assigns ambiguous numbers.
   let interpreted: SlotCandidates | null = null;
   let interpretationUnavailable = false;
   if (extraction.ambiguous && deps.interpret !== undefined) {
-    const outcome = await interpretTurn(workflow, message, history, "ambiguous", deps.interpret, deps.log, deps.llm);
+    const outcome = await interpretTurn(
+      workflow,
+      message,
+      history,
+      "ambiguous",
+      deps.interpret,
+      deps.log,
+      deps.llm,
+    );
     interpretationUnavailable = outcome.unavailable;
-    interpreted = outcome.interpretation.kind === "SLOT_VALUES" ? outcome.interpretation.values : {};
+    interpreted =
+      outcome.interpretation.kind === "SLOT_VALUES"
+        ? outcome.interpretation.values
+        : {};
   }
   const turn = await processMessage(
     workflow,
     message,
-    { extraction, interpreted, proposedAmount, deferredNow: workflow.executionOnHold, interpretationUnavailable },
+    {
+      extraction,
+      interpreted,
+      proposedAmount,
+      deferredNow: workflow.executionOnHold,
+      interpretationUnavailable,
+      ambiguityUnresolved: extraction.ambiguous && !providesValues(interpreted),
+    },
     deps,
     true,
   );
@@ -138,8 +209,14 @@ export async function startChangeAbschlag(
  * acknowledgement. Pure: the workflow is returned unchanged (no slot,
  * authentication, validation, side effect or new operationId).
  */
-export function remindChangeAbschlag(workflow: ChangeAbschlagWorkflow, acknowledgement: string): ChatTurn {
-  return { response: pendingResponse(workflow, `${acknowledgement} `, "ask"), state: active(workflow) };
+export function remindChangeAbschlag(
+  workflow: ChangeAbschlagWorkflow,
+  acknowledgement: string,
+): ChatTurn {
+  return {
+    response: pendingResponse(workflow, `${acknowledgement} `, "ask"),
+    state: active(workflow),
+  };
 }
 
 /**
@@ -165,26 +242,63 @@ export async function continueChangeAbschlag(
 
   // Execution permission is decided here from explicit wording, never by the model.
   const cue = executionCue(message);
+  // "Okay, machen wir weiter": back to the paused workflow. Only repeats what is needed; never a go-ahead.
+  if (cue === null && isResumeCue(message)) {
+    log.info("workflow.resumed", {
+      awaiting: nextSlot(current),
+      operationId: current.operationId,
+    });
+    return {
+      response: pendingResponse(
+        current,
+        `${WORKFLOW_MESSAGES.resumed} `,
+        "ask",
+      ),
+      state: active(current),
+    };
+  }
   const workflow = applyExecutionCue(current, cue, log);
 
-  const extraction = extractSlots(message, nextSlot(workflow), {
+  const parsed = extractSlots(message, nextSlot(workflow), {
     amountKnown: workflow.requestedAmount !== null,
   });
-  const reason = interpretationReason(extraction);
+  const reason = interpretationReason(parsed, message);
+  // An amount the message does not tie to the change (another topic) is never taken from the parser,
+  // and the interpreter's amount needs the same tie (see collectCandidates).
+  const extraction: SlotExtraction =
+    parsed.candidates.amount !== undefined &&
+    (!amountHasChangeEvidence(message) || rejectsAmount(message))
+      ? { ...parsed, candidates: withoutAmount(parsed.candidates) }
+      : parsed;
   let interpreted: SlotCandidates | null = null;
   let interpretationUnavailable = false;
   // With a permission cue the meaning of the turn is known; the interpreter
   // may still help assign numbers, but cannot turn it into a cancel or a question.
   const valuesOnly = cue !== null;
 
-  if (reason !== null && !(valuesOnly && reason === "no_values") && deps.interpret !== undefined) {
-    const outcome = await interpretTurn(workflow, message, history, reason, deps.interpret, log, deps.llm);
+  if (
+    reason !== null &&
+    !(valuesOnly && reason === "no_values") &&
+    deps.interpret !== undefined
+  ) {
+    const outcome = await interpretTurn(
+      workflow,
+      message,
+      history,
+      reason,
+      deps.interpret,
+      log,
+      deps.llm,
+    );
     const proposed = outcome.interpretation;
     interpretationUnavailable = outcome.unavailable;
     const interpretation: WorkflowInterpretation =
-      valuesOnly && proposed.kind !== "SLOT_VALUES" ? { kind: "UNCLEAR" } : proposed;
+      valuesOnly && proposed.kind !== "SLOT_VALUES"
+        ? { kind: "UNCLEAR" }
+        : proposed;
     // Labelled values in the message are never dropped for a question or a remark.
-    const hasLabelledValues = reason === "ambiguous" && Object.keys(extraction.candidates).length > 0;
+    const hasLabelledValues =
+      reason === "ambiguous" && Object.keys(extraction.candidates).length > 0;
     switch (interpretation.kind) {
       case "CANCEL":
         return cancel(workflow, "interpreted", log);
@@ -195,6 +309,41 @@ export async function continueChangeAbschlag(
           reply: `${getFaqAnswer(interpretation.faqId)}\n\n${pendingResponse(workflow, "", "resume").reply}`,
           faqId: interpretation.faqId,
         });
+      case "GENERAL": {
+        // Explicit workflow values (labelled, not merely guessed from the awaited slot) next to a general
+        // question: ambiguous. Nothing is applied and nothing is answered; the customer is asked to separate them.
+        const explicitValues =
+          parsed.guessedSlot === null &&
+          (Object.keys(parsed.candidates).length > 0 ||
+            parsed.relativeAmount ||
+            parsed.reclassifiedAs !== null);
+        const resume = pendingResponse(workflow, "", "resume").reply;
+        if (explicitValues) {
+          return interruption(workflow, "mixed_intent", log, {
+            type: "clarification",
+            reply: `${WORKFLOW_MESSAGES.mixedIntent}
+
+${resume}`,
+          });
+        }
+        // Numbers in a general message are not workflow values; the workflow is returned unchanged.
+        const general = await answerGeneral(message, {
+          converse: deps.converse,
+          chatContext: deps.chatContext ?? [],
+          log,
+          llm: deps.llm,
+          declineReply: WORKFLOW_MESSAGES.notInFaq,
+          unavailableReply: WORKFLOW_MESSAGES.generalUnavailable,
+          secrets: knownCredentialValues(workflow),
+          resume,
+        });
+        return {
+          ...interruption(workflow, "general", log, general.response),
+          ...(general.chatContext === undefined
+            ? {}
+            : { chatContext: general.chatContext }),
+        };
+      }
       case "UNSUPPORTED":
         if (hasLabelledValues) break;
         return interruption(workflow, "unsupported", log, {
@@ -211,12 +360,38 @@ export async function continueChangeAbschlag(
   }
   const deferredNow = workflow.executionOnHold && !current.executionOnHold;
   return processMessage(
-    workflow,
+    withoutRejectedAmount(workflow, message, log),
     message,
-    { extraction, interpreted, proposedAmount: null, deferredNow, interpretationUnavailable },
+    {
+      extraction,
+      interpreted,
+      proposedAmount: null,
+      deferredNow,
+      interpretationUnavailable,
+      ambiguityUnresolved: extraction.ambiguous && !providesValues(interpreted),
+    },
     deps,
     false,
   );
+}
+
+/** "Nicht auf 90 Euro" while 90 is collected: the amount is invalid until a new one is given. */
+function withoutRejectedAmount(
+  workflow: ChangeAbschlagWorkflow,
+  message: string,
+  log: EventLogger,
+): ChangeAbschlagWorkflow {
+  const { requestedAmount } = workflow;
+  if (
+    requestedAmount === null ||
+    !rejectedAmounts(message).some((n) =>
+      isSameAbschlagAmount(n, requestedAmount),
+    )
+  ) {
+    return workflow;
+  }
+  log.info("workflow.amount_rejected", { operationId: workflow.operationId });
+  return { ...workflow, requestedAmount: null };
 }
 
 /** Puts the workflow on hold ("noch nichts ändern") or releases it ("jetzt ändern"). */
@@ -225,25 +400,55 @@ function applyExecutionCue(
   cue: "defer" | "proceed" | null,
   log: EventLogger,
 ): ChangeAbschlagWorkflow {
-  const onHold = cue === "defer" ? true : cue === "proceed" ? false : workflow.executionOnHold;
+  const onHold =
+    cue === "defer"
+      ? true
+      : cue === "proceed"
+        ? false
+        : workflow.executionOnHold;
   if (onHold === workflow.executionOnHold) return workflow;
-  log.info(onHold ? "workflow.execution_deferred" : "workflow.execution_released", {
-    operationId: workflow.operationId,
-  });
+  log.info(
+    onHold ? "workflow.execution_deferred" : "workflow.execution_released",
+    {
+      operationId: workflow.operationId,
+    },
+  );
   return { ...workflow, executionOnHold: onHold };
 }
 
-type InterpretationReason = "ambiguous" | "guessed_slot" | "no_values";
+type InterpretationReason =
+  "ambiguous" | "guessed_slot" | "no_values" | "not_slot_shaped";
 
-/** Why the parser's result is not enough on its own; null when it is. */
-function interpretationReason(extraction: SlotExtraction): InterpretationReason | null {
+/**
+ * Why the parser's result is not enough on its own; null when it is. The parser
+ * result is used alone only for unambiguous, state-appropriate input: a plain
+ * value, a labelled credential, or an amount that is clearly about the change.
+ */
+function interpretationReason(
+  extraction: SlotExtraction,
+  message: string,
+): InterpretationReason | null {
   if (extraction.ambiguous) return "ambiguous";
   if (extraction.guessedSlot !== null) return "guessed_slot";
   const nothingFound =
     Object.keys(extraction.candidates).length === 0 &&
     !extraction.relativeAmount &&
     extraction.reclassifiedAs === null;
-  return nothingFound ? "no_values" : null;
+  if (nothingFound) return "no_values";
+  return isUnambiguousSlotInput(message, extraction) ? null : "not_slot_shaped";
+}
+
+/** Whether the interpreter proposed at least one value (an empty proposal resolves nothing). */
+function providesValues(interpreted: SlotCandidates | null): boolean {
+  return (
+    interpreted !== null &&
+    Object.values(interpreted).some((value) => value !== undefined)
+  );
+}
+
+function withoutAmount(candidates: SlotCandidates): SlotCandidates {
+  const { amount: _amount, ...rest } = candidates;
+  return rest;
 }
 
 /**
@@ -258,7 +463,9 @@ export function toWorkflowContext(
   const { credentials } = workflow;
   const collected =
     credentials.status === "collecting"
-      ? (["kundennummer", "plz"] as const).filter((slot) => credentials[slot] !== null)
+      ? (["kundennummer", "plz"] as const).filter(
+          (slot) => credentials[slot] !== null,
+        )
       : [];
   return {
     workflow: workflow.type,
@@ -298,7 +505,11 @@ async function interpretTurn(
 ): Promise<InterpretationOutcome> {
   const start = performance.now();
   try {
-    const interpretation = await interpret(message, toWorkflowContext(workflow, history), llm);
+    const interpretation = await interpret(
+      message,
+      toWorkflowContext(workflow, history),
+      llm,
+    );
     log.info("workflow.interpretation", {
       reason,
       kind: interpretation.kind,
@@ -323,19 +534,37 @@ async function interpretTurn(
 }
 
 /** Ends the workflow without any side effect. */
-function cancel(workflow: ChangeAbschlagWorkflow, trigger: "phrase" | "interpreted", log: EventLogger): ChatTurn {
-  log.info("workflow.completed", { outcome: "cancelled", trigger, operationId: workflow.operationId });
-  return { response: { type: "workflow_cancelled", reply: WORKFLOW_MESSAGES.cancelled }, state: IDLE };
+function cancel(
+  workflow: ChangeAbschlagWorkflow,
+  trigger: "phrase" | "interpreted",
+  log: EventLogger,
+): ChatTurn {
+  log.info("workflow.completed", {
+    outcome: "cancelled",
+    trigger,
+    operationId: workflow.operationId,
+  });
+  return {
+    response: {
+      type: "workflow_cancelled",
+      reply: WORKFLOW_MESSAGES.cancelled,
+    },
+    state: IDLE,
+  };
 }
 
 /** Answers a side question; the workflow is returned unchanged. */
 function interruption(
   workflow: ChangeAbschlagWorkflow,
-  kind: "faq" | "unsupported",
+  kind: "faq" | "unsupported" | "general" | "mixed_intent",
   log: EventLogger,
   response: ChatResponse,
 ): ChatTurn {
-  log.info("workflow.interrupted", { kind, awaiting: nextSlot(workflow), operationId: workflow.operationId });
+  log.info("workflow.interrupted", {
+    kind,
+    awaiting: nextSlot(workflow),
+    operationId: workflow.operationId,
+  });
   return { response, state: active(workflow) };
 }
 
@@ -350,7 +579,10 @@ async function processMessage(
   const { relativeAmount, reclassifiedAs } = input.extraction;
   const candidates = collectCandidates(current, message, input, log);
   if (relativeAmount) {
-    log.info("workflow.slot_rejected", { slot: "amount", reason: "relative_amount" });
+    log.info("workflow.slot_rejected", {
+      slot: "amount",
+      reason: "relative_amount",
+    });
   }
   // A new, unsupported amount request replaces any earlier amount (fail closed).
   const base = reclassifyCredential(
@@ -378,10 +610,19 @@ async function processMessage(
   // is authenticated or executed on this turn. If everything needed is now
   // present, the workflow goes on hold, so only an explicit go-ahead
   // ("jetzt ändern") on a later turn executes it.
-  const unresolved = input.interpretationUnavailable;
-  if (unresolved && workflow.requestedAmount !== null && nextSlot(workflow) === null && !workflow.executionOnHold) {
+  const unresolved =
+    input.interpretationUnavailable || input.ambiguityUnresolved;
+  if (
+    unresolved &&
+    workflow.requestedAmount !== null &&
+    nextSlot(workflow) === null &&
+    !workflow.executionOnHold
+  ) {
     workflow = { ...workflow, executionOnHold: true };
-    log.info("workflow.execution_deferred", { operationId: workflow.operationId, reason: "interpretation_unavailable" });
+    log.info("workflow.execution_deferred", {
+      operationId: workflow.operationId,
+      reason: "interpretation_unavailable",
+    });
   }
 
   // Authenticate as soon as both credentials are present; they are cleared either way.
@@ -392,22 +633,39 @@ async function processMessage(
     credentials.kundennummer !== null &&
     credentials.plz !== null
   ) {
-    const customer = authenticateCustomer(credentials.kundennummer, credentials.plz);
-    log.info("authentication.result", { success: customer !== null, operationId: workflow.operationId });
+    const customer = authenticateCustomer(
+      credentials.kundennummer,
+      credentials.plz,
+    );
+    log.info("authentication.result", {
+      success: customer !== null,
+      operationId: workflow.operationId,
+    });
 
     if (customer === null) {
       const attempts = workflow.failedAuthAttempts + 1;
       if (attempts >= MAX_AUTH_ATTEMPTS) {
-        log.info("workflow.completed", { outcome: "authentication_locked", operationId: workflow.operationId });
+        log.info("workflow.completed", {
+          outcome: "authentication_locked",
+          operationId: workflow.operationId,
+        });
         return {
-          response: { type: "authentication_failed", reply: WORKFLOW_MESSAGES.authFailedLocked, canRetry: false },
+          response: {
+            type: "authentication_failed",
+            reply: WORKFLOW_MESSAGES.authFailedLocked,
+            canRetry: false,
+          },
           state: IDLE,
           account: UNVERIFIED,
         };
       }
       // Same message whichever value was wrong; the amount is kept.
       return {
-        response: { type: "authentication_failed", reply: WORKFLOW_MESSAGES.authFailedRetry, canRetry: true },
+        response: {
+          type: "authentication_failed",
+          reply: WORKFLOW_MESSAGES.authFailedRetry,
+          canRetry: true,
+        },
         state: active({
           ...workflow,
           credentials: { status: "collecting", kundennummer: null, plz: null },
@@ -417,7 +675,13 @@ async function processMessage(
       };
     }
 
-    workflow = { ...workflow, credentials: { status: "authenticated", customerId: customer.kundennummer } };
+    workflow = {
+      ...workflow,
+      credentials: {
+        status: "authenticated",
+        customerId: customer.kundennummer,
+      },
+    };
     account = verifiedAccount(customer);
     justAuthenticated = true;
   }
@@ -429,7 +693,12 @@ async function processMessage(
     workflow.requestedAmount !== null &&
     !workflow.executionOnHold
   ) {
-    return decide(workflow.credentials.customerId, workflow.requestedAmount, workflow.operationId, deps);
+    return decide(
+      workflow.credentials.customerId,
+      workflow.requestedAmount,
+      workflow.operationId,
+      deps,
+    );
   }
 
   // Still collecting or on hold: explain a rejected value, otherwise ask for what is missing.
@@ -439,15 +708,31 @@ async function processMessage(
       ? `${WORKFLOW_MESSAGES.started} `
       : "";
   // A corrected amount is confirmed back, so a misunderstanding is visible before it is used.
-  const amountNote = updatedAmount === null ? "" : `${WORKFLOW_MESSAGES.amountUpdated(updatedAmount)} `;
+  const amountNote =
+    updatedAmount === null
+      ? ""
+      : `${WORKFLOW_MESSAGES.amountUpdated(updatedAmount)} `;
   // Acknowledge a fresh defer request while information is still missing.
-  const deferNote = input.deferredNow && nextSlot(workflow) !== null ? `${WORKFLOW_MESSAGES.deferNoted} ` : "";
-  const unavailableNote = input.interpretationUnavailable ? `${WORKFLOW_MESSAGES.interpretationUnavailable} ` : "";
+  const deferNote =
+    input.deferredNow && nextSlot(workflow) !== null
+      ? `${WORKFLOW_MESSAGES.deferNoted} `
+      : "";
+  const unavailableNote = input.interpretationUnavailable
+    ? `${WORKFLOW_MESSAGES.interpretationUnavailable} `
+    : "";
   const prefix = `${intro}${amountNote}${deferNote}${unavailableNote}`;
   const response: ChatResponse = relativeAmount
-    ? { type: "workflow_prompt", reply: `${prefix}${WORKFLOW_MESSAGES.relativeAmount}`, awaiting: "amount" }
+    ? {
+        type: "workflow_prompt",
+        reply: `${prefix}${WORKFLOW_MESSAGES.relativeAmount}`,
+        awaiting: "amount",
+      }
     : merged.rejected !== null
-      ? { type: "workflow_prompt", reply: `${prefix}${WORKFLOW_MESSAGES.invalid[merged.rejected]}`, awaiting: merged.rejected }
+      ? {
+          type: "workflow_prompt",
+          reply: `${prefix}${WORKFLOW_MESSAGES.invalid[merged.rejected]}`,
+          awaiting: merged.rejected,
+        }
       : pendingResponse(workflow, prefix, "ask");
   return {
     response,
@@ -479,13 +764,19 @@ async function decide(
     case "no_change":
       log.info("workflow.completed", { outcome: "no_change", operationId });
       return {
-        response: { type: "no_change", reply: WORKFLOW_MESSAGES.noChange(outcome.currentAmount) },
+        response: {
+          type: "no_change",
+          reply: WORKFLOW_MESSAGES.noChange(outcome.currentAmount),
+        },
         state: IDLE,
         account: verifiedAccount(outcome),
       };
     case "change_scheduled":
       log.info("abschlag.validation", { allowed: true, operationId });
-      log.info("workflow.completed", { outcome: "change_scheduled", operationId });
+      log.info("workflow.completed", {
+        outcome: "change_scheduled",
+        operationId,
+      });
       return {
         response: {
           type: "abschlag_changed",
@@ -497,9 +788,15 @@ async function decide(
       };
     case "employee_callback":
       log.info("abschlag.validation", { allowed: false, operationId });
-      log.info("workflow.completed", { outcome: "employee_callback", operationId });
+      log.info("workflow.completed", {
+        outcome: "employee_callback",
+        operationId,
+      });
       return {
-        response: { type: "employee_callback", reply: WORKFLOW_MESSAGES.employeeCallback },
+        response: {
+          type: "employee_callback",
+          reply: WORKFLOW_MESSAGES.employeeCallback,
+        },
         state: IDLE,
         account: verifiedAccount(outcome),
       };

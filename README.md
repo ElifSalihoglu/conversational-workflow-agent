@@ -59,10 +59,10 @@ Parsing of simple values, validation, authentication, the ±30 % rule (in intege
 ## Testing
 
 ```bash
-npm test    # 405 tests in 18 files, no API key or network needed
+npm test    # 515 tests in 21 files, no API key or network needed
 ```
 
-- **Verified:** the deterministic tests (latest run: 405 passed, 0 skipped, mocked clients), backend typecheck, frontend lint and build, and `npm audit` (no findings at the last check).
+- **Verified:** the deterministic tests (latest run: 515 passed, 0 skipped, mocked clients), backend typecheck, frontend lint and build, and `npm audit` (no findings at the last check).
 - **Not measured:** how well the real model routes questions with the current FAQ catalog. The paid evals (`npm run eval:faq`, `npm run eval:faq:hard`) exist but have no recorded results. See [docs/evaluation.md](docs/evaluation.md).
 
 ## Quick start

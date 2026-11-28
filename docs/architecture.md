@@ -13,11 +13,14 @@ flowchart TD
     API --> Orch["Orchestrator<br/>src/app/chat.ts"]
 
     Orch -->|"exact small talk"| Fixed["Fixed reply"]
-    Orch -->|"no active workflow"| Router["Entry router (LLM)<br/>FAQ · CHANGE_ABSCHLAG · UNSUPPORTED"]
+    Orch -->|"no active workflow"| Router["Entry router (LLM)<br/>FAQ · CHANGE_ABSCHLAG · GENERAL · UNSUPPORTED · UNCLEAR"]
     Orch -->|"active workflow"| WF["Abschlag workflow<br/>src/app/abschlagWorkflow.ts"]
 
     Router -->|"faqId"| FAQ["Approved FAQ catalog"]
     Router -->|"CHANGE_ABSCHLAG"| WF
+    Router -->|"GENERAL"| Gen["General conversation (LLM)<br/>no tools, no state, sanitized input"]
+    Interp -.->|"GENERAL"| Gen
+    Gen --> Guard["Output guard<br/>fixed fallback on failure"]
     WF -->|"unresolved message only"| Interp["Workflow interpreter (LLM)<br/>proposal only"]
     Interp -.->|"validated candidates"| WF
 
@@ -30,9 +33,9 @@ For each message the orchestrator (`src/app/chat.ts`) works in this order:
 
 1. A message that is **exactly** a small-talk phrase ("Hallo", "Danke") gets a fixed reply with no LLM call. During a workflow it only repeats the pending prompt.
 2. With an **active workflow**, the workflow handles the message from its state. The entry router is not called.
-3. Otherwise the **entry router** (LLM) proposes `FAQ`, `CHANGE_ABSCHLAG` or `UNSUPPORTED`, and code decides what happens.
+3. Otherwise the **entry router** (LLM) proposes `FAQ`, `CHANGE_ABSCHLAG`, `GENERAL`, `UNSUPPORTED` or `UNCLEAR`, and code decides what happens.
 
-Every reply is an approved FAQ answer or a fixed template (`src/app/workflowMessages.ts`, `src/data/faq.ts`). The model never writes text the customer sees.
+Every reply is an approved FAQ answer or a fixed template (`src/app/workflowMessages.ts`, `src/data/faq.ts`), with one exception: the answer to a **general conversation** turn (casual chat or a general educational question) is generated text. It is produced by a separate component with no tools, no workflow state and no customer data, passes an output guard, and is never interpreted as a command. A general question inside a workflow is answered and followed by the fixed "what is still needed" prompt; the workflow state is untouched.
 
 ## Modules and dependency direction
 
@@ -49,8 +52,10 @@ Each arrow means "imports from".
 | `src/app/abschlagService.ts` | Side-effect boundary with idempotency per `operationId` (in memory) | nothing |
 | `src/llm/reliability.ts` | `OPENAI_*` timeout and retry settings, failure classification, the bounded retry loop with its deadline, and the per-turn LLM context | `openai` (error classes), logger type |
 | `src/llm/openai.ts` | OpenAI client (SDK retries off), `OPENAI_MODEL`, and the structured-output request both LLM components make, run under `reliability.ts` | `openai`, `zod`, `reliability.ts` |
-| `src/llm/router.ts`, `src/llm/workflowInterpreter.ts` | Prompt, schema and normalisation of one LLM component each, with their own error class | `llm/openai.ts`, FAQ catalog |
-| `src/conversation/` | Workflow state type, bounded digit-masked history, conversation store | `contract` |
+| `src/llm/router.ts`, `src/llm/workflowInterpreter.ts`, `src/llm/conversation.ts` | Prompt, schema and normalisation of one LLM component each, with their own error class. `conversation.ts` is the general conversation generator | `llm/openai.ts`, FAQ catalog (router and interpreter only) |
+| `src/app/generalConversation.ts` | One general turn: sanitize, account-specific check, generate, output guard, fixed fallback. Never touches workflow state | `conversationGuard.ts`, `conversation/sanitize.ts`, `llm/conversation.ts` |
+| `src/app/conversationGuard.ts` | Narrow phrase checks: account/provider-specific wording, replies that solicit credentials or speak for the provider, resume cue, transactional signal in a general message | `slots.ts` |
+| `src/conversation/` | Workflow state type, bounded digit-masked history, the generator's separate redacted context, redaction (`sanitize.ts`), conversation store | `contract` |
 | `src/observability/logger.ts` | JSON event logger restricted to primitive values | nothing |
 | `src/server/` | HTTP API, request validation, request/conversation/operation correlation | everything above |
 
@@ -58,12 +63,19 @@ The frontend imports the contract as types only (`frontend/src/api.ts`), so noth
 
 ## LLM integration
 
-There are two LLM components. Both use the OpenAI Responses API with structured outputs (strict JSON schema, parsed and validated with Zod) and low reasoning effort.
+There are three LLM components. All use the OpenAI Responses API with structured outputs (strict JSON schema, parsed and validated with Zod) and low reasoning effort.
 
 | Component | When it runs | What it may return |
 |---|---|---|
-| Entry router (`router.ts`) | A non-small-talk message while no workflow is active | Intent, FAQ id, candidate amount |
-| Workflow interpreter (`workflowInterpreter.ts`) | Inside a workflow, only when the parser cannot resolve the message | `SLOT_VALUES`, `FAQ`, `CANCEL`, `UNSUPPORTED`, `UNCLEAR` |
+| Entry router (`router.ts`) | A non-small-talk message while no workflow is active | Intent (`FAQ`, `CHANGE_ABSCHLAG`, `GENERAL`, `UNSUPPORTED`, `UNCLEAR`), FAQ id, candidate amount |
+| Workflow interpreter (`workflowInterpreter.ts`) | Inside a workflow, only when the parser cannot resolve the message | `SLOT_VALUES`, `FAQ`, `CANCEL`, `GENERAL`, `UNSUPPORTED`, `UNCLEAR` |
+| General conversation (`conversation.ts`) | After the router or interpreter said `GENERAL` | `ANSWER` with text, or `DECLINE` (output budget 700 tokens) |
+
+**Routing boundaries.** `GENERAL` is casual conversation or general educational knowledge that needs no facts about this provider or the customer's account (how solar panels work, what a heat pump is). Questions about the provider, its policies, prices or tariffs, or the customer's own contract, bill or Abschlag are never `GENERAL`: they are `FAQ` when an approved answer applies and otherwise `UNSUPPORTED`, which keeps the fixed "keine Information" reply. There is no topic keyword blocklist. The model decides, and code adds three narrow checks: a phrase check for clearly account/provider-specific wording (possessive plus account noun, "Ihre Tarife"), the generator's own `DECLINE`, and an output guard that discards replies that ask for credentials or speak for the provider ("wir bieten", "Ihr Abschlag …"). Each ends in the same fixed fallback.
+
+**Mixed and unclear messages are clarified, not guessed.** `UNCLEAR` (router) and a `GENERAL` message that also carries a change request or labelled credentials get a fixed clarification and nothing else happens: no answer, no workflow start, no value applied. Inside a workflow, explicit values (labelled, not merely guessed from the awaited slot) next to a general question get the same clarification plus the resume prompt.
+
+**General conversation failures.** The turn degrades like the interpreter does: transient and message-specific categories (timeout, deadline, rate limit, network, server, refusal, incomplete, invalid output) give a fixed notice (HTTP 200, state unchanged, nothing remembered). Credential, quota, configuration and unknown failures fail the turn.
 
 - **Configuration:** `OPENAI_API_KEY` is required for anything that calls the model. The other variables are optional, and unset or blank means the default:
 
@@ -78,7 +90,9 @@ There are two LLM components. Both use the OpenAI Responses API with structured 
 - **Shared plumbing:** `src/llm/openai.ts` holds one lazily created client and the request call. Prompts, schemas and the interpretation of the result stay in each component. Each component keeps its own error class (`RouterError`, `WorkflowInterpreterError`), messages and `cause` chain, which the server logs as type names and upstream status only.
 - **FAQ grounding:** a FAQ id is only a key into the catalog. It is allowed only if the approved answer directly answers the question; similar topics and individual or future amounts do not qualify. Everything else gets the fixed fallback "Dazu finde ich in den vorliegenden FAQ keine Information." plus what the agent can do. Both prompts are built from `src/data/faq.ts`, so changing the catalog changes the prompts and the evaluation should be re-run.
 - **Output handling:** inconsistent output resolves to the safe side (`FAQ` without an id becomes `UNSUPPORTED`, `SLOT_VALUES` without a value becomes `UNCLEAR`). A failed LLM call never changes the stored state: the turn either degrades (interpreter only, see below) or fails, and nothing is saved for a failed turn.
-- **Call count:** the router runs for every non-small-talk message while no workflow is active; the interpreter only for workflow messages the parser cannot resolve. In the tests, simple slot values ("48213", "PLZ 50667", "auf 90 Euro") never reach the interpreter.
+- **Call count:** the router runs for every non-small-talk message while no workflow is active; the interpreter only for workflow messages the parser cannot resolve; the generator only after a `GENERAL` decision, so a general turn costs two calls (router or interpreter, then generator) under the one shared turn deadline. Small talk, cancel and hold phrases, resume cues and simple slot values ("48213", "PLZ 50667", "auf 90 Euro") cost none.
+- **Slot gate.** The parser's result is used without the interpreter only for unambiguous, state-appropriate input: a bare value, a labelled credential, or an amount that is tied to the change itself (the message names the Abschlag or a payment verb, carries a correction cue, or is just the amount, filler words and labelled credential phrases). The tie is checked per message, in one place (`amountHasChangeEvidence`), and a labelled credential never vouches for an amount: "Ein Solarpanel kostet 70 Euro, Kundennummer 48213" goes to the interpreter. A question, or an amount inside another topic ("Ein Solarpanel kostet 70 Euro"), also goes to the interpreter, and the parser's amount is dropped, so without the interpreter, or when it fails, such a number never updates a slot.
+- **Interpreter values need the same tie.** `SLOT_VALUES` is a proposal: an amount must appear literally in the message **and** pass `amountHasChangeEvidence`, otherwise it is discarded (`not_about_change`). A Kundennummer or PLZ must appear literally and be named by its label, or answer the awaited slot in a statement that is not a question (`not_about_credential` otherwise).
 
 ### Reliability
 
@@ -108,20 +122,21 @@ All LLM calls go through `src/llm/reliability.ts`. The SDK's own retries are swi
 
 ## Conversation state and context
 
-The server issues the `conversationId`. Unknown or malformed IDs start a new conversation, and client-chosen IDs are never adopted. Each conversation stores two separate things:
+The server issues the `conversationId`. Unknown or malformed IDs start a new conversation, and client-chosen IDs are never adopted. Each conversation stores three separate things:
 
-| | Workflow state | Conversation history |
-|---|---|---|
-| Role | What the system believes and may act on | Helps interpret the next message |
-| Content | Requested amount, credentials until the authentication attempt, authenticated customer ID, failed attempts, execution-hold flag, `operationId` | Last 6 messages (3 exchanges) with **digits masked as `#`** |
-| Written by | Workflow code only | Server, after each successful turn |
-| Read by | Workflow code | Workflow interpreter, as untrusted context |
+| | Workflow state | Conversation history | General context (`chatContext`) |
+|---|---|---|---|
+| Role | What the system believes and may act on | Helps the router and interpreter interpret the next message | Helps the generator answer follow-ups |
+| Content | Requested amount, credentials until the authentication attempt, authenticated customer ID, failed attempts, execution-hold flag, `operationId` | Last 6 messages (3 exchanges) with **digits masked as `#`** | Last 6 messages of **general turns only**, redacted by context |
+| Written by | Workflow code only | Server, after each successful turn | Server, only after a shown generated answer |
+| Read by | Workflow code | Router and interpreter, as untrusted context | Generator only |
 
 > Conversation context helps determine what the user means; workflow state determines what the system believes and may execute.
 
 - **Narrow model view:** the interpreter receives `toWorkflowContext`: the slot being asked for, the requested amount, which credentials are collected (names only, never values), whether the customer is authenticated, and the masked history. The masked history can never supply a Kundennummer, PLZ or amount.
+- **Generator view.** The generator gets the current message and the general context, both passed through `sanitizeForGeneration` (`src/conversation/sanitize.ts`). Values the workflow already knows (collected Kundennummer and PLZ, the authenticated customer id) are removed wherever they occur, labelled or not, as whole tokens, in the message and in the stored context (at send time and at store time). Other redaction is context-aware instead of masking every digit: values after identifier labels (Kundennummer, PLZ, IBAN, passwort, …), IBANs, e-mail addresses and long bare digit runs without a unit are replaced by `[entfernt]`, while quantities, years, dates, amounts and units ("400 Watt", "2024", "12.05.2024", "3000 Euro") are kept so follow-ups still work. It never sees workflow state, workflow prompts, FAQ text or the masked history. The context is in memory only and ends with the conversation: there is no long-term memory.
 - **State is saved only after a successful turn.** On an error the previous state and history stay, so a retried request behaves like the first attempt.
-- **After a workflow ends**, state returns to idle and the bounded history stays. The entry router never sees the history.
+- **After a workflow ends**, state returns to idle and the bounded history stays. The router receives the masked history only to resolve follow-up references.
 
 ## Observability
 
@@ -133,7 +148,7 @@ The backend writes one JSON line per event, correlated by three IDs:
 | `conversationId` | One conversation | Groups the requests of a conversation |
 | `operationId` | One change workflow | Idempotency key; follows a change across turns |
 
-Events include `chat.request`, `chat.response`, `chat.error` (with the LLM failure category), `conversation.route`, `llm.request`, `llm.retry`, `workflow.started`, `workflow.interpretation`, `workflow.interpretation_unavailable`, `workflow.interrupted`, `workflow.slot_collected`, `workflow.slot_rejected`, `workflow.candidate_discarded`, `workflow.amount_updated`, `authentication.result`, `abschlag.validation` and `workflow.completed`. Only primitive values can be logged, which keeps whole objects out of the logs by construction. See [security](security.md) for what is never logged.
+Events include `chat.request`, `chat.response`, `chat.error` (with the LLM failure category), `conversation.route`, `llm.request`, `llm.retry`, `workflow.started`, `workflow.interpretation`, `workflow.interpretation_unavailable`, `workflow.interrupted`, `workflow.resumed`, `conversation.general` (outcome, guard, redaction and context counts, latency; never text), `workflow.slot_collected`, `workflow.slot_rejected`, `workflow.candidate_discarded`, `workflow.amount_updated`, `authentication.result`, `abschlag.validation` and `workflow.completed`. Only primitive values can be logged, which keeps whole objects out of the logs by construction. See [security](security.md) for what is never logged.
 
 - **`llm.request`** is logged once per LLM call with the final, semantic outcome: `component`, `model`, `outcome`, `category`, `attempts`, `latencyMs`, `status`, token counts and the OpenAI request ID. A refusal, an incomplete response or unparsable output is logged as an error with its category, not as a success. `llm.retry` is logged for each retried attempt.
 - **Token counts are what the returned response reports.** Failed or timed-out attempts report none, so the numbers are observed usage, not the total billed across attempts.
@@ -150,4 +165,5 @@ This is a demonstration project, not a production system.
 - **"At most one change per quarter" is not enforced:** the data has no change history, so the rule is not invented. The FAQ only states it.
 - **OpenAI failures:** transient ones are retried within the turn budget, but a router failure still ends the turn with an error (HTTP 503 or 500). The 503 response has no `Retry-After` header. A timed-out request may still be billed upstream, and a client disconnect does not cancel the turn. Worst case, a turn waits about `OPENAI_TOTAL_TIMEOUT_MS` (20 s by default) for the LLM, not per call. The real API's error behaviour (429, 5xx, timeouts), the refusal response shape and the availability of token usage are taken from the SDK's types and covered by mocked tests only; they have not been observed against the live API.
 - **Parser coverage:** amounts in words ("neunzig") and thousands separators ("1.200") are not parsed, so the agent asks again. Relative changes ("um 10 Euro senken") are rejected on purpose. A message that mixes a FAQ question with a labelled value is handled as the value only.
+- **General conversation:** the router and interpreter decide whether a question is general or provider-specific, and the checks behind them are phrase-based heuristics, so a provider-specific question phrased unusually can reach the generator, and an unusual general question can be declined. Redaction does not recognise a short unlabelled number (for example a 3-digit customer number written without a label) in a general message. The generator's quality and its adherence to the boundaries are unmeasured against the real model. Generated replies follow the customer's language while fixed texts are German.
 - Security-related limitations (authentication strength, rate limiting, exposure) are in [security](security.md).
