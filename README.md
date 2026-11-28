@@ -74,9 +74,24 @@ flowchart TD
 
 Every reply text comes from code: an approved FAQ answer or a fixed template. The model never writes text the customer sees.
 
+### Module responsibilities and dependency direction
+
+The workflow is split by responsibility; each arrow means "imports from".
+
+| Module | Responsibility | Depends on |
+|---|---|---|
+| `src/contract/chatApi.ts` | HTTP response types shared by backend and frontend (types only; the single definition of the slot names and small-talk categories) | the FAQ id type from `domain/faq` |
+| `src/app/workflowMessages.ts` | Fixed German reply templates | nothing |
+| `src/app/slotCollection.ts` | Collects candidates from parser, router and interpreter, reclassifies credentials, validates and merges them into the next workflow state; never replies, authenticates or executes | state, domain rules, `slots.ts` |
+| `src/app/abschlagWorkflow.ts` | Orchestrates a turn: execution holds, interpretation, authentication, the business operation, and the reply | the three modules above, `abschlagChange.ts`, `workflowInterpreter` types |
+| `src/llm/openai.ts` | OpenAI client, `OPENAI_MODEL`, and the structured-output request both LLM components make | `openai`, `zod` |
+| `src/llm/router.ts`, `src/llm/workflowInterpreter.ts` | Prompt, schema and normalisation of one LLM component each, with their own error class | `llm/openai.ts`, FAQ catalog |
+
+The frontend imports the contract as types only (`frontend/src/api.ts`), so nothing from the backend is bundled, and it keeps validating the response shape at runtime.
+
 ## LLM vs. deterministic responsibilities
 
-There are two LLM calls. Both use OpenAI structured outputs (strict JSON schema, validated with Zod). The model name is the `MODEL` constant in each file (`gpt-5.4-mini`).
+There are two LLM calls. Both use OpenAI structured outputs (strict JSON schema, validated with Zod). The model defaults to `gpt-5.4-mini` and can be changed with the `OPENAI_MODEL` environment variable (see [Getting started](#getting-started)). Both components share one OpenAI client and one request helper in `src/llm/openai.ts`; prompts, schemas and result handling stay in the components.
 
 | Component | When it runs | What it may return |
 |---|---|---|
@@ -193,12 +208,13 @@ Main events include `chat.request` / `chat.response` / `chat.error`, `conversati
 
 ## Testing and evaluation
 
-**Deterministic tests** (`npm test`) need no API key or network; the LLM components are replaced by fakes. As of this writing: **293 tests in 13 files, all passing**. They cover:
+**Deterministic tests** (`npm test`) need no API key or network; the LLM components are replaced by fakes. As of this writing: **308 tests in 14 files, all passing**. They cover:
 
 - **Business rules:** ±30 % boundaries for both customers, authentication, current vs. scheduled, idempotency, invalid amounts.
 - **Parsing:** slot parsing and router output normalisation.
 - **Workflow:** corrections, FAQ interruption, cancellation, execution hold, relative amounts, prompt injection.
 - **HTTP:** API contract, conversation isolation, history bounds, log privacy.
+- **LLM plumbing:** model configuration (`OPENAI_MODEL`), request parameters, error classes, messages and cause chains, tested with a fake client and no network.
 
 `npm test` runs `scripts/run-tests.mjs`, which discovers every `*.test.ts` file under `src/` itself, so discovery does not depend on shell globbing or the Node version, and it fails if no file is found.
 
@@ -209,8 +225,11 @@ Main events include `chat.request` / `chat.response` / `chat.error`, `conversati
 ```text
 src/
   server/          HTTP API (POST /api/chat), request validation, entry point
-  app/             orchestrator, Abschlag workflow, business operation, AbschlagService, slot parsing, small talk
-  llm/             entry router and workflow interpreter (OpenAI, structured outputs)
+  app/             orchestrator, Abschlag workflow (abschlagWorkflow.ts), reply templates (workflowMessages.ts),
+                   slot collection and merging (slotCollection.ts), business operation, AbschlagService,
+                   slot parsing, small talk
+  llm/             entry router, workflow interpreter, shared OpenAI client/model/request helper (openai.ts)
+  contract/        shared HTTP response types (backend and frontend)
   conversation/    workflow state type, bounded history, conversation store
   domain/          types and pure rules (isAbschlagChangeAllowed, isValidAbschlagAmount)
   data/            approved FAQ catalog, customer fixtures, authenticateCustomer
@@ -226,7 +245,7 @@ Tests sit next to the code they cover (`*.test.ts`).
 
 Requirements:
 
-- Node.js `^20.19.0` or `>=22.12.0` (declared in `engines`; Vite needs it);
+- Node.js `^20.19.0`, `^22.13.0` or `>=24` (declared in `engines`; the strictest installed tool, ESLint 10, sets the range, and Vite 8 needs at least 20.19 or 22.12);
 - npm;
 - an OpenAI API key (`npm test` doesn't need one).
 
@@ -242,7 +261,14 @@ npm install
 npm run dev                   # proxies /api to http://127.0.0.1:3000
 ```
 
-`OPENAI_API_KEY` is the only required variable (`.env` is git-ignored). `PORT` is optional, but the frontend proxy expects 3000. The backend serves no pages.
+`OPENAI_API_KEY` is the only required variable (`.env` is git-ignored). Optional variables:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `OPENAI_MODEL` | `gpt-5.4-mini` | Model for the entry router and the workflow interpreter (and the eval commands). Unset or blank means the default. |
+| `PORT` | `3000` | API port; the frontend proxy expects 3000. |
+
+The backend serves no pages.
 
 | Command | Where | Purpose |
 |---|---|---|

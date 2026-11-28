@@ -13,7 +13,8 @@ import type { RouteDecision } from "../llm/router";
 import type { WorkflowContext, WorkflowInterpretation } from "../llm/workflowInterpreter";
 import type { LogFields } from "../observability/logger";
 import { createInMemoryAbschlagService, type AbschlagService } from "./abschlagService";
-import { WORKFLOW_MESSAGES, toWorkflowContext } from "./abschlagWorkflow";
+import { toWorkflowContext } from "./abschlagWorkflow";
+import { WORKFLOW_MESSAGES } from "./workflowMessages";
 import { handleChatMessage, type ChatTurn } from "./chat";
 
 const START_90 = "Ich möchte meinen Abschlag auf 90 Euro ändern.";

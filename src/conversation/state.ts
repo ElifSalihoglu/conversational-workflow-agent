@@ -1,3 +1,5 @@
+import type { WorkflowSlot } from "../contract/chatApi";
+
 /**
  * Explicit, slot-based conversation state.
  *
@@ -41,8 +43,6 @@ export type ConversationState =
   | { readonly status: "active"; readonly workflow: ChangeAbschlagWorkflow };
 
 export const IDLE: ConversationState = { status: "idle" };
-
-export type WorkflowSlot = "amount" | "kundennummer" | "plz";
 
 /** Missing slots in the order they are asked for. */
 export function missingSlots(workflow: ChangeAbschlagWorkflow): WorkflowSlot[] {

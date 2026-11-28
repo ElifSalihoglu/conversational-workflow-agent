@@ -12,4 +12,6 @@ npm run build
 npm run lint
 ```
 
-Requires Node.js `^20.19.0` or `>=22.12.0`. Start the backend first (`npm start` in the project root).
+Requires Node.js `^20.19.0`, `^22.13.0` or `>=24`. Start the backend first (`npm start` in the project root).
+
+The response types come from the backend's shared contract, [`src/contract/chatApi.ts`](../src/contract/chatApi.ts), imported as types only. `src/api.ts` still validates every response at runtime.

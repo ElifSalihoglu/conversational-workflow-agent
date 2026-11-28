@@ -1,11 +1,8 @@
-import OpenAI from "openai";
-import { zodTextFormat } from "openai/helpers/zod";
-import type { ParsedResponse } from "openai/resources/responses/responses";
+import type OpenAI from "openai";
 import { z } from "zod";
 import { FAQ } from "../data/faq";
 import { FAQ_IDS, type FaqId } from "../domain/faq";
-
-const MODEL = "gpt-5.4-mini";
+import { getOpenAIClient, requestStructuredOutput } from "./openai";
 
 export const INTENTS = ["FAQ", "CHANGE_ABSCHLAG", "UNSUPPORTED"] as const;
 
@@ -82,33 +79,16 @@ export function toRouteDecision(output: RouterOutput): RouteDecision {
   }
 }
 
-let defaultClient: OpenAI | undefined;
-
-/** Lazily created so importing this module does not require an API key. */
-function getDefaultClient(): OpenAI {
-  // Reads OPENAI_API_KEY from the environment.
-  defaultClient ??= new OpenAI();
-  return defaultClient;
-}
-
 export async function routeMessage(
   message: string,
-  client: OpenAI = getDefaultClient(),
+  client: OpenAI = getOpenAIClient(),
 ): Promise<RouteDecision> {
-  let response: ParsedResponse<RouterOutput>;
-  try {
-    // The Zod helper validates the output against the schema and throws on mismatch.
-    response = await client.responses.parse({
-      model: MODEL,
-      reasoning: { effort: "low" },
-      max_output_tokens: 1024,
-      instructions: INSTRUCTIONS,
-      input: message,
-      text: { format: zodTextFormat(RouterOutputSchema, "route_decision") },
-    });
-  } catch (error) {
-    throw new RouterError("Routing request failed", { cause: error });
-  }
+  // The Zod helper validates the output against the schema and throws on mismatch.
+  const response = await requestStructuredOutput(
+    client,
+    { instructions: INSTRUCTIONS, input: message, schema: RouterOutputSchema, name: "route_decision" },
+    (cause) => new RouterError("Routing request failed", { cause }),
+  );
 
   if (response.status !== "completed") {
     const reason = response.incomplete_details?.reason ?? "unknown";

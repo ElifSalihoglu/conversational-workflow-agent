@@ -10,6 +10,7 @@ import {
   type AbschlagService,
 } from "../app/abschlagService";
 import { handleChatMessage } from "../app/chat";
+import type { ChatApiResponse } from "../contract/chatApi";
 import { appendExchange } from "../conversation/history";
 import { IDLE, missingSlots, type ConversationState } from "../conversation/state";
 import {
@@ -196,11 +197,13 @@ async function handleChat(
       durationMs: elapsedMs(start),
       ...workflowFields(turn.state),
     });
-    sendJson(res, 200, {
+    // Checked against the shared contract, so the body cannot drift from what the frontend parses.
+    const body = {
       conversationId,
       ...turn.response,
       ...(turn.account === undefined ? {} : { account: turn.account }),
-    });
+    } satisfies ChatApiResponse;
+    sendJson(res, 200, body);
   } catch (error) {
     log.error("chat.error", { durationMs: elapsedMs(start), ...describeError(error) });
     sendJson(res, 500, { error: ERROR_MESSAGES.internal });

@@ -16,7 +16,8 @@ import { IDLE, type ChangeAbschlagWorkflow, type ConversationState } from "../co
 import type { RouteDecision } from "../llm/router";
 import type { LogFields } from "../observability/logger";
 import { createInMemoryAbschlagService, type AbschlagService } from "./abschlagService";
-import { MAX_AUTH_ATTEMPTS, WORKFLOW_MESSAGES } from "./abschlagWorkflow";
+import { MAX_AUTH_ATTEMPTS } from "./abschlagWorkflow";
+import { WORKFLOW_MESSAGES } from "./workflowMessages";
 import { handleChatMessage, type ChatTurn } from "./chat";
 
 const changeTo = (requestedAmount: number | null): RouteDecision => ({

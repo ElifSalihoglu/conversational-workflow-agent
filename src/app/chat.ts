@@ -7,7 +7,6 @@ import type { WorkflowInterpreter } from "../llm/workflowInterpreter";
 import { elapsedMs, noopLogger, type EventLogger } from "../observability/logger";
 import type { AbschlagService } from "./abschlagService";
 import {
-  WORKFLOW_MESSAGES,
   continueChangeAbschlag,
   remindChangeAbschlag,
   startChangeAbschlag,
@@ -18,8 +17,9 @@ import {
   SMALL_TALK_WORKFLOW_ACKNOWLEDGEMENTS,
   detectSmallTalk,
 } from "./smallTalk";
+import { WORKFLOW_MESSAGES } from "./workflowMessages";
 
-export type { AccountStatus, ChatResponse } from "./response";
+export type { AccountStatus, ChatResponse } from "../contract/chatApi";
 export type { ChatTurn } from "./abschlagWorkflow";
 
 /**

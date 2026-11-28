@@ -1,14 +1,11 @@
-import OpenAI from "openai";
-import { zodTextFormat } from "openai/helpers/zod";
-import type { ParsedResponse } from "openai/resources/responses/responses";
+import type OpenAI from "openai";
 import { z } from "zod";
 import type { SlotCandidates } from "../app/slots";
 import type { ConversationMessage } from "../conversation/history";
-import type { WorkflowSlot } from "../conversation/state";
+import type { WorkflowSlot } from "../contract/chatApi";
 import { FAQ } from "../data/faq";
 import { FAQ_IDS, type FaqId } from "../domain/faq";
-
-const MODEL = "gpt-5.4-mini";
+import { getOpenAIClient, requestStructuredOutput } from "./openai";
 
 /**
  * Safe, explicit context for interpreting a message inside an active
@@ -119,33 +116,21 @@ export function toWorkflowInterpretation(output: InterpreterOutput): WorkflowInt
   }
 }
 
-let defaultClient: OpenAI | undefined;
-
-/** Lazily created so importing this module does not require an API key. */
-function getDefaultClient(): OpenAI {
-  // Reads OPENAI_API_KEY from the environment.
-  defaultClient ??= new OpenAI();
-  return defaultClient;
-}
-
 export async function interpretWorkflowTurn(
   message: string,
   context: WorkflowContext,
-  client: OpenAI = getDefaultClient(),
+  client: OpenAI = getOpenAIClient(),
 ): Promise<WorkflowInterpretation> {
-  let response: ParsedResponse<InterpreterOutput>;
-  try {
-    response = await client.responses.parse({
-      model: MODEL,
-      reasoning: { effort: "low" },
-      max_output_tokens: 1024,
+  const response = await requestStructuredOutput(
+    client,
+    {
       instructions: INSTRUCTIONS,
       input: JSON.stringify({ context, message }),
-      text: { format: zodTextFormat(InterpreterOutputSchema, "workflow_interpretation") },
-    });
-  } catch (error) {
-    throw new WorkflowInterpreterError("Interpretation request failed", { cause: error });
-  }
+      schema: InterpreterOutputSchema,
+      name: "workflow_interpretation",
+    },
+    (cause) => new WorkflowInterpreterError("Interpretation request failed", { cause }),
+  );
   if (response.status !== "completed" || response.output_parsed === null) {
     throw new WorkflowInterpreterError("Interpretation returned no usable output");
   }
