@@ -3,7 +3,11 @@ import type {
   ChatResponse,
   WorkflowSlot,
 } from "../contract/chatApi";
-import { authenticateCustomer } from "../data/customers";
+import type {
+  ChatTurn,
+  InterpretationReason,
+  WorkflowRuntime,
+} from "../workflow/types";
 import { isSameAbschlagAmount } from "../domain/abschlag";
 import type { Customer } from "../domain/customer";
 import {
@@ -32,6 +36,7 @@ import { isResumeCue } from "./conversationGuard";
 import { answerGeneral } from "./generalConversation";
 import type { AbschlagService } from "./abschlagService";
 import { WORKFLOW_MESSAGES } from "./workflowMessages";
+import { authenticateStep, initialCredentials, MAX_AUTH_ATTEMPTS } from "../workflow/credentials";
 import {
   collectCandidates,
   mergeCandidates,
@@ -61,28 +66,13 @@ import {
  * every decision and state transition is made here in code.
  */
 
-export const MAX_AUTH_ATTEMPTS = 3;
+export { MAX_AUTH_ATTEMPTS };
 
-export type ChatTurn = {
-  readonly response: ChatResponse;
-  readonly state: ConversationState;
-  /** Set only when this turn changes the verification status shown to the client. */
-  readonly account?: AccountStatus;
-  /** Set only when a generated general answer was shown: the generator's updated context. */
-  readonly chatContext?: readonly ConversationMessage[];
-};
+export type { ChatTurn };
 
-export type WorkflowDependencies = {
+/** The shared workflow runtime plus the Abschlag side-effect service. */
+export type WorkflowDependencies = WorkflowRuntime & {
   readonly abschlag: AbschlagService;
-  /** Optional context-aware LLM interpreter for messages the parser cannot resolve. */
-  readonly interpret?: WorkflowInterpreter;
-  readonly log: EventLogger;
-  /** Logger and turn deadline handed to LLM calls, so one turn has one shared time budget. */
-  readonly llm?: LlmCallContext;
-  /** General conversation generator; without it a general question gets the fixed fallback. */
-  readonly converse?: ConversationGenerator;
-  /** The generator's own short context (general turns only, redacted). */
-  readonly chatContext?: readonly ConversationMessage[];
 };
 
 const UNVERIFIED: AccountStatus = { verified: false };
@@ -416,9 +406,6 @@ function applyExecutionCue(
   return { ...workflow, executionOnHold: onHold };
 }
 
-type InterpretationReason =
-  "ambiguous" | "guessed_slot" | "no_values" | "not_slot_shaped";
-
 /**
  * Why the parser's result is not enough on its own; null when it is. The parser
  * result is used alone only for unambiguous, state-appropriate input: a plain
@@ -626,29 +613,12 @@ async function processMessage(
   }
 
   // Authenticate as soon as both credentials are present; they are cleared either way.
-  const { credentials } = workflow;
-  if (
-    !unresolved &&
-    credentials.status === "collecting" &&
-    credentials.kundennummer !== null &&
-    credentials.plz !== null
-  ) {
-    const customer = authenticateCustomer(
-      credentials.kundennummer,
-      credentials.plz,
-    );
-    log.info("authentication.result", {
-      success: customer !== null,
-      operationId: workflow.operationId,
-    });
-
-    if (customer === null) {
-      const attempts = workflow.failedAuthAttempts + 1;
-      if (attempts >= MAX_AUTH_ATTEMPTS) {
-        log.info("workflow.completed", {
-          outcome: "authentication_locked",
-          operationId: workflow.operationId,
-        });
+  if (!unresolved) {
+    const step = authenticateStep(workflow, workflow.operationId, log);
+    switch (step.kind) {
+      case "skipped":
+        break;
+      case "locked":
         return {
           response: {
             type: "authentication_failed",
@@ -658,32 +628,27 @@ async function processMessage(
           state: IDLE,
           account: UNVERIFIED,
         };
-      }
-      // Same message whichever value was wrong; the amount is kept.
-      return {
-        response: {
-          type: "authentication_failed",
-          reply: WORKFLOW_MESSAGES.authFailedRetry,
-          canRetry: true,
-        },
-        state: active({
-          ...workflow,
-          credentials: { status: "collecting", kundennummer: null, plz: null },
-          failedAuthAttempts: attempts,
-        }),
-        account: UNVERIFIED,
-      };
+      case "retry":
+        // Same message whichever value was wrong; the amount is kept.
+        return {
+          response: {
+            type: "authentication_failed",
+            reply: WORKFLOW_MESSAGES.authFailedRetry,
+            canRetry: true,
+          },
+          state: active({
+            ...workflow,
+            credentials: step.credentials,
+            failedAuthAttempts: step.failedAuthAttempts,
+          }),
+          account: UNVERIFIED,
+        };
+      case "authenticated":
+        workflow = { ...workflow, credentials: step.credentials };
+        account = verifiedAccount(step.customer);
+        justAuthenticated = true;
+        break;
     }
-
-    workflow = {
-      ...workflow,
-      credentials: {
-        status: "authenticated",
-        customerId: customer.kundennummer,
-      },
-    };
-    account = verifiedAccount(customer);
-    justAuthenticated = true;
   }
 
   // Complete information is not permission: a workflow on hold never executes.

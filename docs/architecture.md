@@ -47,6 +47,7 @@ Each arrow means "imports from".
 | `src/app/workflowMessages.ts` | Fixed German reply templates | nothing |
 | `src/app/slots.ts` | Deterministic parsing of amounts, credentials, cancel, hold and relative-amount phrases | `contract`, `domain` |
 | `src/app/slotCollection.ts` | Combines candidates from parser, router and interpreter, reclassifies credentials, validates and merges them into the next workflow state. Never replies, authenticates or executes | state, domain rules, `slots.ts` |
+| `src/workflow/credentials.ts` | Shared, optional-per-workflow authentication: credential collection from interpreter proposals, merging, reclassification, the authentication step and the lockout. Takes the credential state, never a workflow; reply texts stay with the workflow | `slots.ts` (validators, label helpers), customer data |
 | `src/app/abschlagWorkflow.ts` | Orchestrates one turn: execution holds, interpretation, authentication, the business operation, the reply | the modules above, `abschlagChange.ts`, interpreter types |
 | `src/app/abschlagChange.ts` | The business operation: authentication check, authoritative current amount, ±30 % rule, one side effect. No LLM, no conversation, no reply text | `data`, `domain`, `AbschlagService` |
 | `src/app/abschlagService.ts` | Side-effect boundary with idempotency per `operationId` (in memory) | nothing |

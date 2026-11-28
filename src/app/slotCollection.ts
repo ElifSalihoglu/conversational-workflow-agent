@@ -3,13 +3,13 @@ import { missingSlots, type ChangeAbschlagWorkflow } from "../conversation/state
 import { isValidAbschlagAmount } from "../domain/abschlag";
 import type { EventLogger } from "../observability/logger";
 import {
+  collectInterpretedCredentials,
+  mergeCredentials,
+  reclassifyCredentials,
+} from "../workflow/credentials";
+import {
   amountHasChangeEvidence,
   rejectsAmount,
-  digitGroupsInText,
-  isQuestionShaped,
-  isValidKundennummer,
-  isValidPlz,
-  namesCredential,
   numbersInText,
   type SlotCandidates,
   type SlotExtraction,
@@ -62,7 +62,6 @@ export function collectCandidates(
   const { relativeAmount } = extraction;
   const candidates: SlotCandidates = { ...extraction.candidates };
   const numbers = numbersInText(message);
-  const digitGroups = digitGroupsInText(message);
 
   // A relative change is unsupported: no source (parser, router, interpreter)
   // may supply an amount from this message.
@@ -103,23 +102,19 @@ export function collectCandidates(
   }
 
   // Credentials only for slots that are still missing; a collected value is not overwritten.
-  const missing = missingSlots(workflow);
-  for (const [slot, value] of [
-    ["kundennummer", kundennummer],
-    ["plz", plz],
-  ] as const) {
-    if (value === undefined || candidates[slot] !== undefined) continue;
-    if (!missing.includes(slot)) discard(slot, "not_missing");
-    else if (!digitGroups.includes(value)) discard(slot, "not_in_message");
-    // Named by a label, or a statement (not a question) that answers the awaited slot or is about the change.
-    else if (
-      !namesCredential(message, slot) &&
-      (isQuestionShaped(message) || !(slot === missing[0] || amountHasChangeEvidence(message)))
-    ) {
-      discard(slot, "not_about_credential");
-    }
-    else candidates[slot] = value;
-  }
+  Object.assign(
+    candidates,
+    collectInterpretedCredentials(
+      {
+        message,
+        interpreted: { kundennummer, plz },
+        parsed: candidates,
+        missing: missingSlots(workflow),
+        aboutWorkflow: amountHasChangeEvidence(message),
+      },
+      log,
+    ),
+  );
   return candidates;
 }
 
@@ -132,18 +127,8 @@ export function reclassifyCredential(
   to: "plz" | "kundennummer" | null,
   log: EventLogger,
 ): ChangeAbschlagWorkflow {
-  const { credentials } = workflow;
-  if (to === null || credentials.status !== "collecting") return workflow;
-  const { kundennummer, plz } = credentials;
-  if (to === "plz" && kundennummer !== null && plz === null && isValidPlz(kundennummer)) {
-    log.info("workflow.slot_reclassified", { from: "kundennummer", to: "plz" });
-    return { ...workflow, credentials: { status: "collecting", kundennummer: null, plz: kundennummer } };
-  }
-  if (to === "kundennummer" && plz !== null && kundennummer === null && isValidKundennummer(plz)) {
-    log.info("workflow.slot_reclassified", { from: "plz", to: "kundennummer" });
-    return { ...workflow, credentials: { status: "collecting", kundennummer: plz, plz: null } };
-  }
-  return workflow;
+  const credentials = reclassifyCredentials(workflow.credentials, to, log);
+  return credentials === workflow.credentials ? workflow : { ...workflow, credentials };
 }
 
 export type MergeResult = {
@@ -157,43 +142,23 @@ export function mergeCandidates(
   candidates: SlotCandidates,
   log: EventLogger,
 ): MergeResult {
-  let { requestedAmount, credentials } = workflow;
+  let { requestedAmount } = workflow;
   let rejected: WorkflowSlot | null = null;
-  const reject = (slot: WorkflowSlot) => {
-    log.info("workflow.slot_rejected", { slot });
-    rejected ??= slot;
-  };
 
   if (candidates.amount !== undefined) {
     if (isValidAbschlagAmount(candidates.amount)) {
       requestedAmount = candidates.amount;
       log.info("workflow.slot_collected", { slot: "amount" });
     } else {
-      reject("amount");
+      log.info("workflow.slot_rejected", { slot: "amount" });
+      rejected = "amount";
     }
   }
 
   // Credential candidates are ignored once the customer is authenticated.
-  if (credentials.status === "collecting") {
-    let { kundennummer, plz } = credentials;
-    if (candidates.kundennummer !== undefined) {
-      if (isValidKundennummer(candidates.kundennummer)) {
-        kundennummer = candidates.kundennummer;
-        log.info("workflow.slot_collected", { slot: "kundennummer" });
-      } else {
-        reject("kundennummer");
-      }
-    }
-    if (candidates.plz !== undefined) {
-      if (isValidPlz(candidates.plz)) {
-        plz = candidates.plz;
-        log.info("workflow.slot_collected", { slot: "plz" });
-      } else {
-        reject("plz");
-      }
-    }
-    credentials = { status: "collecting", kundennummer, plz };
-  }
+  const merged = mergeCredentials(workflow.credentials, candidates, log);
+  const { credentials } = merged;
+  rejected ??= merged.rejected;
 
   return { workflow: { ...workflow, requestedAmount, credentials }, rejected };
 }
