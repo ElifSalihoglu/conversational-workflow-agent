@@ -218,3 +218,81 @@ export function executionCue(text: string): "defer" | "proceed" | null {
   if (!NEGATION.test(text) && (PROCEED_SHORT.test(text) || PROCEED_NOW.test(text))) return "proceed";
   return null;
 }
+
+// A question or request for an explanation: such a message is about a topic, not an answer to the workflow.
+const QUESTION_START =
+  /^\s*(?:(?:und|aber|also|ok(?:ay)?|ja)[\s,]+)?(?:wie|was|warum|wieso|weshalb|wann|wo|wer|wem|wen|welche[rsmn]?|wozu|wofür|womit|kann|kannst|können|könnte|könntest|erkläre?|erklär|sag|nenne|zeig|how|what|why|when|where|who|which|can|could|explain|tell)(?![\p{L}])/iu;
+
+export function isQuestionShaped(text: string): boolean {
+  return /[?？]/.test(text) || QUESTION_START.test(text);
+}
+
+// Words that tie an amount to the Abschlag change itself.
+const WORKFLOW_VOCABULARY =
+  /(?<![\p{L}])(?:abschlag|abschlags\w*|betrag|zahlen|zahle|zahlung|ändern|anpassen|erhöhen|senken|monatlich\w*|rate)(?![\p{L}])/iu;
+
+// A number the customer rejects or replaces: "nicht 90 Euro", "nicht auf 90", "statt 90", "anstatt 90".
+const REJECTED_NUMBER = /(?<![\p{L}])(?:nicht|statt|anstatt)\s+(?:auf\s+|um\s+)?-?\d/iu;
+
+/** True if the message rejects or replaces a number, so no amount in it can be taken as the customer's choice. */
+export function rejectsAmount(text: string): boolean {
+  return REJECTED_NUMBER.test(text);
+}
+
+// Words that may surround a bare amount ("doch 95 Euro", "also lieber 90 €") without giving it another topic.
+const AMOUNT_FILLERS = new Set([
+  "euro", "eur", "auf", "um", "doch", "bitte", "also", "lieber", "eigentlich", "nur", "ja", "ok", "okay", "nein",
+  "dann", "jetzt", "nun", "gern", "gerne", "und", "ich", "meinte", "mal", "hätte", "möchte", "will", "würde",
+  "nehme", "nehmen", "passt", "wäre", "sind", "ist", "es", "nicht", "oder", "sondern", "statt", "anstatt",
+]);
+
+const CREDENTIAL_LABELS = LABELS.filter((label) => label.slot !== "amount");
+// Possessives and copulas around a labelled credential ("meine Kundennummer ist 48213").
+const CREDENTIAL_FILLERS = ["mein", "meine", "meiner", "meinen", "die", "der", "das", "lautet"];
+
+/**
+ * True if an amount in this message is tied to the Abschlag change itself, so it
+ * can be taken as the customer's amount. Per message, never because of another
+ * value: a labelled credential does not vouch for an amount.
+ *
+ * It holds if the message names the Abschlag or a payment verb, carries a
+ * correction cue, or contains nothing but the amount, filler words and labelled
+ * credential phrases. "Ein Solarpanel kostet 90 Euro" has no such tie, whoever
+ * proposes 90 (parser, router or interpreter) and even if 90 appears literally.
+ */
+export function amountHasChangeEvidence(text: string): boolean {
+  if (VALUE_ONLY.test(text)) return true;
+  // Negation words are fillers ("Nein, nicht 90 Euro"), but they never vouch for the number they negate.
+  if (rejectsAmount(text)) return false;
+  if (AMOUNT_CORRECTION_CUE.test(text) || WORKFLOW_VOCABULARY.test(text)) return true;
+  // Labelled credential phrases are removed first: they say nothing about an amount.
+  let rest = text;
+  for (const { pattern } of CREDENTIAL_LABELS) rest = rest.replace(pattern, " ");
+  const words = rest
+    .toLowerCase()
+    .replace(NUMBER_PATTERN, " ")
+    .replace(/€/g, " euro ")
+    .split(/[^\p{L}]+/u)
+    .filter(Boolean);
+  return words.every((word) => AMOUNT_FILLERS.has(word) || CREDENTIAL_FILLERS.includes(word));
+}
+
+/**
+ * True if the parser's result can be used without asking the interpreter:
+ * the message is just a value, or it is not a question and every candidate is
+ * clearly an answer to the workflow.
+ *
+ * - A labelled credential ("Kundennummer 48213") is explicit by itself, but it
+ *   does not make any other value unambiguous.
+ * - An amount needs its own evidence (amountHasChangeEvidence).
+ */
+export function isUnambiguousSlotInput(text: string, extraction: SlotExtraction): boolean {
+  if (VALUE_ONLY.test(text)) return true;
+  if (isQuestionShaped(text)) return false;
+  return extraction.candidates.amount === undefined || amountHasChangeEvidence(text);
+}
+
+/** Whether a labelled credential of this kind (Kundennummer/PLZ) is named in the message. */
+export function namesCredential(text: string, slot: "kundennummer" | "plz"): boolean {
+  return CREDENTIAL_LABELS.some((label) => label.slot === slot && new RegExp(label.pattern.source, "i").test(text));
+}

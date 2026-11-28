@@ -33,6 +33,10 @@ export type ChatResponse =
   | { readonly type: "faq"; readonly reply: string; readonly faqId: FaqId }
   | { readonly type: "fallback"; readonly reply: string }
   | { readonly type: "small_talk"; readonly reply: string; readonly category: SmallTalkCategory }
+  /** Generated reply to casual conversation or a general knowledge question. Never provider or account facts. */
+  | { readonly type: "general"; readonly reply: string }
+  /** The message is ambiguous (unclear, or general question mixed with transactional content); nothing was done. */
+  | { readonly type: "clarification"; readonly reply: string }
   | { readonly type: "workflow_prompt"; readonly reply: string; readonly awaiting: WorkflowSlot }
   /** All information is complete, but the customer asked to wait before executing. */
   | { readonly type: "workflow_on_hold"; readonly reply: string }

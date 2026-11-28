@@ -3,9 +3,13 @@ import { missingSlots, type ChangeAbschlagWorkflow } from "../conversation/state
 import { isValidAbschlagAmount } from "../domain/abschlag";
 import type { EventLogger } from "../observability/logger";
 import {
+  amountHasChangeEvidence,
+  rejectsAmount,
   digitGroupsInText,
+  isQuestionShaped,
   isValidKundennummer,
   isValidPlz,
+  namesCredential,
   numbersInText,
   type SlotCandidates,
   type SlotExtraction,
@@ -37,6 +41,11 @@ export type TurnInput = {
    * and this turn must not authenticate or execute (see processMessage).
    */
   readonly interpretationUnavailable: boolean;
+  /**
+   * The message was ambiguous (conflicting or unassignable numbers) and nothing
+   * resolved it. Values it carries are kept, but it must not authenticate or execute.
+   */
+  readonly ambiguityUnresolved: boolean;
 };
 
 /**
@@ -58,7 +67,7 @@ export function collectCandidates(
   // A relative change is unsupported: no source (parser, router, interpreter)
   // may supply an amount from this message.
   if (candidates.amount === undefined && proposedAmount !== null && !relativeAmount) {
-    if (numbers.includes(proposedAmount)) {
+    if (numbers.includes(proposedAmount) && !rejectsAmount(message)) {
       candidates.amount = proposedAmount;
     } else {
       log.info("workflow.candidate_discarded", { slot: "amount", source: "router" });
@@ -87,6 +96,8 @@ export function collectCandidates(
   if (amount !== undefined && candidates.amount === undefined) {
     if (relativeAmount) discard("amount", "relative_amount");
     else if (!numbers.includes(amount)) discard("amount", "not_in_message");
+    // Appearing literally is not enough: the message must tie the amount to the change itself.
+    else if (!amountHasChangeEvidence(message)) discard("amount", "not_about_change");
     // Allowed even when an amount is known: this is how an amount is corrected.
     else candidates.amount = amount;
   }
@@ -100,6 +111,13 @@ export function collectCandidates(
     if (value === undefined || candidates[slot] !== undefined) continue;
     if (!missing.includes(slot)) discard(slot, "not_missing");
     else if (!digitGroups.includes(value)) discard(slot, "not_in_message");
+    // Named by a label, or a statement (not a question) that answers the awaited slot or is about the change.
+    else if (
+      !namesCredential(message, slot) &&
+      (isQuestionShaped(message) || !(slot === missing[0] || amountHasChangeEvidence(message)))
+    ) {
+      discard(slot, "not_about_credential");
+    }
     else candidates[slot] = value;
   }
   return candidates;

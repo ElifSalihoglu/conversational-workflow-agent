@@ -50,6 +50,16 @@ export const WORKFLOW_MESSAGES = {
     `Ihre Angaben für die Änderung auf ${euro.format(amount)} sind vollständig. Ich habe noch nichts geändert. Wenn ich fortfahren soll, schreiben Sie bitte „jetzt ändern“; zum Abbrechen „abbrechen“.`,
   /** A defer request while information is still missing. */
   deferNoted: "Verstanden, ich nehme noch keine Änderung vor, bis Sie es bestätigen.",
+  /** A message that mixes a general question with transactional content: clarified, never answered or applied. */
+  mixedIntent:
+    "Ich bin nicht sicher, ob sich Ihre Nachricht auf die Änderung Ihres Abschlags oder auf eine allgemeine Frage bezieht. Bitte stellen Sie beides getrennt: Nennen Sie die Angabe für die Änderung oder stellen Sie Ihre Frage einzeln.",
+  /** An idle message that is too vague to route. */
+  unclear:
+    "Ich bin nicht sicher, was Sie möchten. Ich kann Fragen zu Ihrem Abschlag beantworten, Ihren Abschlag ändern und allgemeine Fragen beantworten. Worum geht es Ihnen?",
+  /** The general conversation model is unavailable for this message. */
+  generalUnavailable: "Dazu kann ich Ihnen gerade keine Antwort geben. Bitte versuchen Sie es noch einmal.",
+  /** The customer asked to continue a paused workflow. */
+  resumed: "Gerne, wir machen mit der Änderung weiter.",
   /** The language model is unavailable for this message; nothing from it was used. */
   interpretationUnavailable:
     "Ich kann Ihre Nachricht gerade nicht auswerten. Bitte versuchen Sie es noch einmal oder nennen Sie den Wert direkt.",

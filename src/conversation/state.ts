@@ -44,6 +44,18 @@ export type ConversationState =
 
 export const IDLE: ConversationState = { status: "idle" };
 
+/**
+ * Credential values the workflow holds right now (collected Kundennummer and
+ * PLZ, or the authenticated customer id). Used only to keep them out of text
+ * that leaves the process for the general conversation model.
+ */
+export function knownCredentialValues(workflow: ChangeAbschlagWorkflow): string[] {
+  const { credentials } = workflow;
+  const values =
+    credentials.status === "authenticated" ? [credentials.customerId] : [credentials.kundennummer, credentials.plz];
+  return values.filter((value): value is string => value !== null);
+}
+
 /** Missing slots in the order they are asked for. */
 export function missingSlots(workflow: ChangeAbschlagWorkflow): WorkflowSlot[] {
   const missing: WorkflowSlot[] = [];

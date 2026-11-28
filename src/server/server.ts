@@ -18,6 +18,7 @@ import {
   type ConversationRecord,
   type ConversationStore,
 } from "../conversation/store";
+import { generateGeneralReply, type ConversationGenerator } from "../llm/conversation";
 import { isTransient, llmErrorCategory } from "../llm/reliability";
 import { routeMessage, type Router } from "../llm/router";
 import { interpretWorkflowTurn, type WorkflowInterpreter } from "../llm/workflowInterpreter";
@@ -105,6 +106,8 @@ export type ChatServerDependencies = {
   readonly abschlag?: AbschlagService;
   /** Context-aware LLM interpreter for unresolved workflow messages; `null` disables it. */
   readonly interpret?: WorkflowInterpreter | null;
+  /** General conversation generator; `null` disables it (general questions get the fixed fallback). */
+  readonly converse?: ConversationGenerator | null;
   readonly store?: ConversationStore;
   readonly newOperationId?: () => string;
 };
@@ -113,6 +116,7 @@ type ResolvedDependencies = {
   readonly route: Router;
   readonly abschlag: AbschlagService;
   readonly interpret: WorkflowInterpreter | null;
+  readonly converse: ConversationGenerator | null;
   readonly store: ConversationStore;
   readonly newOperationId: () => string;
 };
@@ -145,13 +149,13 @@ async function loadConversation(
       return { conversationId: requestedId, record, isNew: false };
     }
   }
-  return { conversationId: randomUUID(), record: { state: IDLE, history: [] }, isNew: true };
+  return { conversationId: randomUUID(), record: { state: IDLE, history: [], chatContext: [] }, isNew: true };
 }
 
 async function handleChat(
   req: IncomingMessage,
   res: ServerResponse,
-  { route, abschlag, interpret, store, newOperationId }: ResolvedDependencies,
+  { route, abschlag, interpret, converse, store, newOperationId }: ResolvedDependencies,
 ): Promise<void> {
   const requestId = randomUUID();
   let log: EventLogger = createRequestLogger(requestId);
@@ -173,7 +177,7 @@ async function handleChat(
     }
 
     const { conversationId, record, isNew } = await loadConversation(store, request.conversationId);
-    const { state, history } = record;
+    const { state, history, chatContext } = record;
     // Every following line of this request carries the conversationId.
     log = withFields(log, { conversationId });
 
@@ -186,14 +190,24 @@ async function handleChat(
     const turn = await handleChatMessage(
       request.message,
       state,
-      { route, abschlag, newOperationId, log, ...(interpret === null ? {} : { interpret }) },
+      {
+        route,
+        abschlag,
+        newOperationId,
+        log,
+        ...(interpret === null ? {} : { interpret }),
+        ...(converse === null ? {} : { converse }),
+      },
       history,
+      chatContext,
     );
     // Saved only after the turn succeeded; on error the previous state and
     // history are kept, so a retried turn reuses the same operationId.
     await store.set(conversationId, {
       state: turn.state,
       history: appendExchange(history, request.message, turn.response.reply),
+      // Only a shown generated answer extends the generator's context.
+      chatContext: turn.chatContext ?? chatContext,
     });
     log.info("chat.response", {
       type: turn.response.type,
@@ -225,12 +239,16 @@ async function handleChat(
  */
 export function createChatServer(dependencies: ChatServerDependencies = {}): Server {
   const resolved: ResolvedDependencies = {
-    route: dependencies.route ?? ((message, call) => routeMessage(message, undefined, call)),
+    route: dependencies.route ?? ((message, call, history) => routeMessage(message, undefined, call, history)),
     abschlag: dependencies.abschlag ?? createInMemoryAbschlagService(),
     interpret:
       dependencies.interpret === undefined
         ? (message, context, call) => interpretWorkflowTurn(message, context, undefined, call)
         : dependencies.interpret,
+    converse:
+      dependencies.converse === undefined
+        ? (input, call) => generateGeneralReply(input, undefined, call)
+        : dependencies.converse,
     store: dependencies.store ?? createInMemoryConversationStore(),
     newOperationId: dependencies.newOperationId ?? randomUUID,
   };

@@ -27,7 +27,7 @@ export type WorkflowContext = {
   readonly recentConversation: readonly ConversationMessage[];
 };
 
-export const INTERPRETATION_KINDS = ["SLOT_VALUES", "FAQ", "CANCEL", "UNSUPPORTED", "UNCLEAR"] as const;
+export const INTERPRETATION_KINDS = ["SLOT_VALUES", "FAQ", "CANCEL", "GENERAL", "UNSUPPORTED", "UNCLEAR"] as const;
 
 /**
  * A proposal of what the message means. Values are untrusted candidates:
@@ -39,6 +39,8 @@ export type WorkflowInterpretation =
   | { readonly kind: "SLOT_VALUES"; readonly values: SlotCandidates }
   | { readonly kind: "FAQ"; readonly faqId: FaqId }
   | { readonly kind: "CANCEL" }
+  /** Casual conversation or a general knowledge question with no link to the change. */
+  | { readonly kind: "GENERAL" }
   /** Another question or request the agent cannot serve. */
   | { readonly kind: "UNSUPPORTED" }
   /** Nothing usable; the workflow asks again. */
@@ -87,7 +89,9 @@ const INSTRUCTIONS = [
   "- FAQ: the message asks a question that one of these approved answers directly answers:",
   ...FAQ_IDS.map((id) => `  - ${id}: ${FAQ[id].question} Approved answer: ${FAQ[id].answer}`),
   "- CANCEL: the customer no longer wants to change the Abschlag.",
-  "- UNSUPPORTED: any other question or request.",
+  "- GENERAL: casual conversation or a general educational knowledge question (not about this provider or the customer's account).",
+  "  Numbers inside such a message (prices, quantities, years) are not workflow values: never return them as SLOT_VALUES.",
+  "- UNSUPPORTED: any other question or request, including questions about this provider or the customer's account outside the FAQ.",
   "- UNCLEAR: none of the above.",
   "",
   "Fields:",
@@ -117,6 +121,7 @@ export function toWorkflowInterpretation(output: InterpreterOutput): WorkflowInt
     case "FAQ":
       return output.faqId === null ? { kind: "UNSUPPORTED" } : { kind: "FAQ", faqId: output.faqId };
     case "CANCEL":
+    case "GENERAL":
     case "UNSUPPORTED":
     case "UNCLEAR":
       return { kind: output.kind };

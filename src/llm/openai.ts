@@ -50,6 +50,8 @@ export type StructuredRequest<S extends z.ZodType> = {
   readonly name: string;
   /** Name used in log events, for example "router". */
   readonly component?: string;
+  /** Output token budget; defaults to 1024. */
+  readonly maxOutputTokens?: number;
 };
 
 /**
@@ -83,7 +85,7 @@ export function responseFailureCategory<T>(response: ParsedResponse<T>): LlmErro
  */
 export async function requestStructuredOutput<S extends z.ZodType>(
   client: OpenAI,
-  { instructions, input, schema, name, component = "llm" }: StructuredRequest<S>,
+  { instructions, input, schema, name, component = "llm", maxOutputTokens = 1024 }: StructuredRequest<S>,
   onRequestError: (cause: unknown, category: LlmErrorCategory) => Error,
   call: LlmCallContext = {},
   deps?: ReliabilityDeps,
@@ -117,7 +119,7 @@ export async function requestStructuredOutput<S extends z.ZodType>(
           {
             model,
             reasoning: { effort: "low" },
-            max_output_tokens: 1024,
+            max_output_tokens: maxOutputTokens,
             instructions,
             input,
             text: { format: zodTextFormat(schema, name) },

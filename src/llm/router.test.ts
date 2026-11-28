@@ -31,3 +31,10 @@ describe("toRouteDecision", () => {
     );
   });
 });
+
+describe("toRouteDecision: general conversation intents", () => {
+  it("maps GENERAL and UNCLEAR and drops stray fields", () => {
+    assert.deepEqual(toRouteDecision({ intent: "GENERAL", faqId: "abschlag-calculation", requestedAmount: 90 }), { intent: "GENERAL" });
+    assert.deepEqual(toRouteDecision({ intent: "UNCLEAR", faqId: null, requestedAmount: null }), { intent: "UNCLEAR" });
+  });
+});
