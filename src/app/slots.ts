@@ -234,6 +234,16 @@ const WORKFLOW_VOCABULARY =
 // A number the customer rejects or replaces: "nicht 90 Euro", "nicht auf 90", "statt 90", "anstatt 90".
 const REJECTED_NUMBER = /(?<![\p{L}])(?:nicht|statt|anstatt)\s+(?:auf\s+|um\s+)?-?\d/iu;
 
+const REJECTED_NUMBER_GLOBAL = new RegExp(
+  String.raw`(?<![\p{L}])(?:nicht|statt|anstatt)\s+(?:auf\s+|um\s+)?(-?\d+(?:[.,]\d+)?)`,
+  "giu",
+);
+
+/** The numbers a message rejects or replaces ("Nicht auf 90 Euro" -> [90]). */
+export function rejectedAmounts(text: string): number[] {
+  return [...text.matchAll(REJECTED_NUMBER_GLOBAL)].map((match) => toNumber(match[1] ?? ""));
+}
+
 /** True if the message rejects or replaces a number, so no amount in it can be taken as the customer's choice. */
 export function rejectsAmount(text: string): boolean {
   return REJECTED_NUMBER.test(text);

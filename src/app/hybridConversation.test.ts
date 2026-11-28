@@ -655,3 +655,30 @@ describe("credentials from an ambiguous message cannot authenticate or execute",
     assert.deepEqual(run.serviceCalls, ["changeAbschlag:90"]);
   });
 });
+
+describe("rejecting the collected amount invalidates it", () => {
+  const route = () => ({ intent: "CHANGE_ABSCHLAG", requestedAmount: 90 }) as const;
+  const CREDS = "Kundennummer 48213 und PLZ 50667";
+
+  for (const [name, interpret] of [
+    ["UNCLEAR", () => ({ kind: "UNCLEAR" }) as const],
+    ["no interpreter", null],
+  ] as const) {
+    it(`"Nicht auf 90 Euro." clears 90 and nothing executes later (${name})`, async () => {
+      const run = await converse([START_90, "Nicht auf 90 Euro.", CREDS, "jetzt ändern"], { route, interpret });
+      assert.equal(workflowOf(run.turns[1]?.state).requestedAmount, null);
+      assert.equal(run.turns[1]?.response.type, "workflow_prompt");
+      assert.deepEqual(run.serviceCalls, []);
+    });
+  }
+
+  it("a new amount afterwards is accepted and executes once", async () => {
+    const run = await converse([START_90, "Nicht auf 90 Euro.", "95", CREDS], { route, interpret: null });
+    assert.deepEqual(run.serviceCalls, ["changeAbschlag:95"]);
+  });
+
+  it("rejecting a different number keeps the collected amount", async () => {
+    const run = await converse([START_90, "Nicht 80 Euro."], { route, interpret: null });
+    assert.equal(workflowOf(run.last.state).requestedAmount, 90);
+  });
+});
