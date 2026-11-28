@@ -5,7 +5,7 @@ import type { RouteDecision } from "../llm/router";
 import type { WorkflowInterpreter } from "../llm/workflowInterpreter";
 import type { LogFields } from "../observability/logger";
 import { createInMemoryAbschlagService, type AbschlagService } from "./abschlagService";
-import { WORKFLOW_MESSAGES } from "./abschlagWorkflow";
+import { WORKFLOW_MESSAGES } from "./workflowMessages";
 import { FAQ_FALLBACK_MESSAGE, handleChatMessage, type ChatTurn } from "./chat";
 import { SMALL_TALK_REPLIES, SMALL_TALK_WORKFLOW_ACKNOWLEDGEMENTS, detectSmallTalk } from "./smallTalk";
 

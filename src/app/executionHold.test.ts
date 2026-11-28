@@ -13,7 +13,7 @@ import type { RouteDecision } from "../llm/router";
 import type { WorkflowContext, WorkflowInterpretation } from "../llm/workflowInterpreter";
 import type { LogFields } from "../observability/logger";
 import { createInMemoryAbschlagService, type AbschlagService } from "./abschlagService";
-import { WORKFLOW_MESSAGES } from "./abschlagWorkflow";
+import { WORKFLOW_MESSAGES } from "./workflowMessages";
 import { handleChatMessage, type ChatDependencies, type ChatTurn } from "./chat";
 import { executionCue } from "./slots";
 

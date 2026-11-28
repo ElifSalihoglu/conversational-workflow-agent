@@ -1,4 +1,4 @@
-import type { WorkflowSlot } from "../conversation/state";
+import type { WorkflowSlot } from "../contract/chatApi";
 import { isValidAbschlagAmount } from "../domain/abschlag";
 
 /*

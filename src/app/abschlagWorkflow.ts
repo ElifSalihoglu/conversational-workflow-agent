@@ -1,12 +1,12 @@
+import type { AccountStatus, ChatResponse, WorkflowSlot } from "../contract/chatApi";
 import { authenticateCustomer } from "../data/customers";
-import { isSameAbschlagAmount, isValidAbschlagAmount } from "../domain/abschlag";
+import { isSameAbschlagAmount } from "../domain/abschlag";
 import type { Customer } from "../domain/customer";
 import {
   IDLE,
   missingSlots,
   type ChangeAbschlagWorkflow,
   type ConversationState,
-  type WorkflowSlot,
 } from "../conversation/state";
 import type { ConversationMessage } from "../conversation/history";
 import { getFaqAnswer } from "../data/faq";
@@ -18,15 +18,12 @@ import type {
 import { elapsedMs, type EventLogger } from "../observability/logger";
 import { executeAuthenticatedAbschlagChange } from "./abschlagChange";
 import type { AbschlagService } from "./abschlagService";
-import type { AccountStatus, ChatResponse } from "./response";
+import { WORKFLOW_MESSAGES } from "./workflowMessages";
+import { collectCandidates, mergeCandidates, reclassifyCredential, type TurnInput } from "./slotCollection";
 import {
-  digitGroupsInText,
   extractSlots,
   executionCue,
   isCancelRequest,
-  isValidKundennummer,
-  isValidPlz,
-  numbersInText,
   type SlotCandidates,
   type SlotExtraction,
 } from "./slots";
@@ -59,54 +56,6 @@ export type WorkflowDependencies = {
 };
 
 const UNVERIFIED: AccountStatus = { verified: false };
-
-const euro = new Intl.NumberFormat("de-DE", {
-  style: "currency",
-  currency: "EUR",
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 2,
-});
-
-export const WORKFLOW_MESSAGES = {
-  ask: {
-    amount: "Auf welchen Betrag möchten Sie Ihren Abschlag ändern?",
-    kundennummer: "Bitte geben Sie Ihre Kundennummer an.",
-    plz: "Bitte geben Sie Ihre PLZ an.",
-  },
-  invalid: {
-    amount: "Bitte nennen Sie einen gültigen monatlichen Betrag in Euro, zum Beispiel „90 €“.",
-    kundennummer: "Ich konnte keine gültige Kundennummer erkennen. Bitte geben Sie Ihre Kundennummer an (nur Ziffern).",
-    plz: "Bitte geben Sie Ihre fünfstellige PLZ an.",
-  },
-  relativeAmount:
-    "Eine Änderung um einen Betrag oder Prozentsatz kann ich nicht berechnen. Bitte nennen Sie den gewünschten neuen monatlichen Betrag, zum Beispiel „90 €“.",
-  started: "Gerne.",
-  authenticated: "Vielen Dank, Ihre Identität ist bestätigt.",
-  authFailedRetry:
-    "Die Angaben konnten nicht bestätigt werden. Bitte geben Sie Ihre Kundennummer und PLZ erneut an.",
-  authFailedLocked:
-    "Die Angaben konnten nicht bestätigt werden. Aus Sicherheitsgründen habe ich den Vorgang beendet. Bitte wenden Sie sich an unseren Kundenservice.",
-  changed: (amount: number) =>
-    `Ihr Abschlag wurde auf ${euro.format(amount)} geändert. Der neue Abschlag gilt ab dem nächsten Monat.`,
-  noChange: (amount: number) =>
-    `Ihr Abschlag beträgt bereits ${euro.format(amount)}. Es ist keine Änderung erforderlich.`,
-  employeeCallback:
-    "Der gewünschte Betrag weicht um mehr als 30 % von Ihrem aktuellen Abschlag ab. Diese Änderung kann ich nicht automatisch vornehmen – ein Mitarbeiter wird sich bei Ihnen melden.",
-  cancelled: "Die Änderung wurde abgebrochen. Wie kann ich Ihnen sonst helfen?",
-  amountUpdated: (amount: number) => `Der gewünschte Betrag ist jetzt ${euro.format(amount)}.`,
-  /** After a side question: what is still needed to continue. */
-  resume: {
-    amount: "Um mit der Änderung fortzufahren, nennen Sie mir bitte noch den gewünschten Betrag.",
-    kundennummer: "Um mit der Änderung fortzufahren, nennen Sie mir bitte noch Ihre Kundennummer.",
-    plz: "Um mit der Änderung fortzufahren, nennen Sie mir bitte noch Ihre PLZ.",
-  },
-  notInFaq: "Dazu finde ich in den vorliegenden FAQ keine Information.",
-  /** Everything is collected, but the customer asked to wait. */
-  onHold: (amount: number) =>
-    `Ihre Angaben für die Änderung auf ${euro.format(amount)} sind vollständig. Ich habe noch nichts geändert. Wenn ich fortfahren soll, schreiben Sie bitte „jetzt ändern“; zum Abbrechen „abbrechen“.`,
-  /** A defer request while information is still missing. */
-  deferNoted: "Verstanden, ich nehme noch keine Änderung vor, bis Sie es bestätigen.",
-} as const;
 
 function active(workflow: ChangeAbschlagWorkflow): ConversationState {
   return { status: "active", workflow };
@@ -344,157 +293,6 @@ function interruption(
 ): ChatTurn {
   log.info("workflow.interrupted", { kind, awaiting: nextSlot(workflow), operationId: workflow.operationId });
   return { response, state: active(workflow) };
-}
-
-type TurnInput = {
-  readonly extraction: SlotExtraction;
-  /** Values proposed by the interpreter; null when it was not consulted. */
-  readonly interpreted: SlotCandidates | null;
-  /** Amount proposed by the entry router (first message only). */
-  readonly proposedAmount: number | null;
-  /** This message put the workflow on hold (acknowledged while values are still missing). */
-  readonly deferredNow: boolean;
-};
-
-/**
- * Combines parser, router and interpreter candidates. Parser values win;
- * router and interpreter values must appear verbatim in the message, or
- * they are discarded. Validation happens afterwards in mergeCandidates.
- */
-function collectCandidates(
-  workflow: ChangeAbschlagWorkflow,
-  message: string,
-  { extraction, interpreted, proposedAmount }: TurnInput,
-  log: EventLogger,
-): SlotCandidates {
-  const { relativeAmount } = extraction;
-  const candidates: SlotCandidates = { ...extraction.candidates };
-  const numbers = numbersInText(message);
-  const digitGroups = digitGroupsInText(message);
-
-  // A relative change is unsupported: no source (parser, router, interpreter)
-  // may supply an amount from this message.
-  if (candidates.amount === undefined && proposedAmount !== null && !relativeAmount) {
-    if (numbers.includes(proposedAmount)) {
-      candidates.amount = proposedAmount;
-    } else {
-      log.info("workflow.candidate_discarded", { slot: "amount", source: "router" });
-    }
-  }
-
-  if (interpreted === null) return candidates;
-
-  // The interpretation replaces the parser's guess from the awaited slot.
-  if (extraction.guessedSlot !== null) delete candidates[extraction.guessedSlot];
-
-  const discard = (slot: WorkflowSlot, reason: string) =>
-    log.info("workflow.candidate_discarded", { slot, source: "llm", reason });
-
-  // One number cannot be two values at once ("100" as amount and Kundennummer).
-  const { amount, kundennummer, plz } = interpreted;
-  const credentialTokens = [kundennummer, plz].filter((value) => value !== undefined);
-  if (
-    (amount !== undefined && credentialTokens.some((token) => Number(token) === amount)) ||
-    (kundennummer !== undefined && kundennummer === plz)
-  ) {
-    discard("amount", "conflict");
-    return candidates;
-  }
-
-  if (amount !== undefined && candidates.amount === undefined) {
-    if (relativeAmount) discard("amount", "relative_amount");
-    else if (!numbers.includes(amount)) discard("amount", "not_in_message");
-    // Allowed even when an amount is known: this is how an amount is corrected.
-    else candidates.amount = amount;
-  }
-
-  // Credentials only for slots that are still missing; a collected value is not overwritten.
-  const missing = missingSlots(workflow);
-  for (const [slot, value] of [
-    ["kundennummer", kundennummer],
-    ["plz", plz],
-  ] as const) {
-    if (value === undefined || candidates[slot] !== undefined) continue;
-    if (!missing.includes(slot)) discard(slot, "not_missing");
-    else if (!digitGroups.includes(value)) discard(slot, "not_in_message");
-    else candidates[slot] = value;
-  }
-  return candidates;
-}
-
-/**
- * "das war meine PLZ": moves a value stored in the other credential slot,
- * only if the target slot is empty and the value fits it.
- */
-function reclassifyCredential(
-  workflow: ChangeAbschlagWorkflow,
-  to: "plz" | "kundennummer" | null,
-  log: EventLogger,
-): ChangeAbschlagWorkflow {
-  const { credentials } = workflow;
-  if (to === null || credentials.status !== "collecting") return workflow;
-  const { kundennummer, plz } = credentials;
-  if (to === "plz" && kundennummer !== null && plz === null && isValidPlz(kundennummer)) {
-    log.info("workflow.slot_reclassified", { from: "kundennummer", to: "plz" });
-    return { ...workflow, credentials: { status: "collecting", kundennummer: null, plz: kundennummer } };
-  }
-  if (to === "kundennummer" && plz !== null && kundennummer === null && isValidKundennummer(plz)) {
-    log.info("workflow.slot_reclassified", { from: "plz", to: "kundennummer" });
-    return { ...workflow, credentials: { status: "collecting", kundennummer: plz, plz: null } };
-  }
-  return workflow;
-}
-
-type MergeResult = {
-  readonly workflow: ChangeAbschlagWorkflow;
-  readonly rejected: WorkflowSlot | null;
-};
-
-/** Validates candidates and merges the valid ones into the workflow. */
-function mergeCandidates(
-  workflow: ChangeAbschlagWorkflow,
-  candidates: SlotCandidates,
-  log: EventLogger,
-): MergeResult {
-  let { requestedAmount, credentials } = workflow;
-  let rejected: WorkflowSlot | null = null;
-  const reject = (slot: WorkflowSlot) => {
-    log.info("workflow.slot_rejected", { slot });
-    rejected ??= slot;
-  };
-
-  if (candidates.amount !== undefined) {
-    if (isValidAbschlagAmount(candidates.amount)) {
-      requestedAmount = candidates.amount;
-      log.info("workflow.slot_collected", { slot: "amount" });
-    } else {
-      reject("amount");
-    }
-  }
-
-  // Credential candidates are ignored once the customer is authenticated.
-  if (credentials.status === "collecting") {
-    let { kundennummer, plz } = credentials;
-    if (candidates.kundennummer !== undefined) {
-      if (isValidKundennummer(candidates.kundennummer)) {
-        kundennummer = candidates.kundennummer;
-        log.info("workflow.slot_collected", { slot: "kundennummer" });
-      } else {
-        reject("kundennummer");
-      }
-    }
-    if (candidates.plz !== undefined) {
-      if (isValidPlz(candidates.plz)) {
-        plz = candidates.plz;
-        log.info("workflow.slot_collected", { slot: "plz" });
-      } else {
-        reject("plz");
-      }
-    }
-    credentials = { status: "collecting", kundennummer, plz };
-  }
-
-  return { workflow: { ...workflow, requestedAmount, credentials }, rejected };
 }
 
 async function processMessage(

@@ -1,6 +1,19 @@
-import type { WorkflowSlot } from "../conversation/state";
 import type { FaqId } from "../domain/faq";
-import type { SmallTalkCategory } from "./smallTalk";
+
+/*
+ * The HTTP contract of POST /api/chat, shared by the backend (which builds
+ * the responses) and the frontend (which parses them).
+ *
+ * Types only: no runtime code, no dependency on the application layer. The
+ * single source of truth for the literal unions below; the workflow state and
+ * the small-talk module derive from them. FaqId comes from the domain
+ * catalog, which is a pure definition.
+ */
+
+/** The value a workflow asks the customer for next. */
+export type WorkflowSlot = "amount" | "kundennummer" | "plz";
+
+export type SmallTalkCategory = "GREETING" | "THANKS" | "FAREWELL";
 
 /**
  * Verification status reported to the client. Sent only on turns that change
@@ -33,3 +46,11 @@ export type ChatResponse =
   | { readonly type: "employee_callback"; readonly reply: string }
   | { readonly type: "no_change"; readonly reply: string }
   | { readonly type: "workflow_cancelled"; readonly reply: string };
+
+/**
+ * Body of a successful response: the server-issued conversation id and the
+ * business-level result, plus the verification status on turns that change it.
+ */
+export type ChatApiResponse = { readonly conversationId: string } & ChatResponse & {
+    readonly account?: AccountStatus;
+  };

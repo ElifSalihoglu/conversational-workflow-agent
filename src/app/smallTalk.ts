@@ -5,15 +5,16 @@
  * business information. No LLM is involved.
  */
 
-const CATEGORIES = ["GREETING", "THANKS", "FAREWELL"] as const;
-
-export type SmallTalkCategory = (typeof CATEGORIES)[number];
+import type { SmallTalkCategory } from "../contract/chatApi";
 
 const PHRASES: Readonly<Record<SmallTalkCategory, readonly string[]>> = {
   GREETING: ["hi", "hallo", "hey", "moin", "guten morgen", "guten tag", "guten abend"],
   THANKS: ["danke", "danke schön", "dankeschön", "vielen dank"],
   FAREWELL: ["tschüss", "tschuess", "auf wiedersehen", "bis bald"],
 };
+
+// The record above is exhaustive over SmallTalkCategory, so its keys are the categories.
+const CATEGORIES = Object.keys(PHRASES) as SmallTalkCategory[];
 
 /** Replies when no workflow is active. */
 export const SMALL_TALK_REPLIES: Readonly<Record<SmallTalkCategory, string>> = {

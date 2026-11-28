@@ -7,7 +7,8 @@ import { RouterError } from "../llm/router";
 import type { WorkflowInterpreter } from "../llm/workflowInterpreter";
 import type { EventLogger, LogFields } from "../observability/logger";
 import { createInMemoryAbschlagService, type AbschlagService } from "./abschlagService";
-import { MAX_AUTH_ATTEMPTS, WORKFLOW_MESSAGES } from "./abschlagWorkflow";
+import { MAX_AUTH_ATTEMPTS } from "./abschlagWorkflow";
+import { WORKFLOW_MESSAGES } from "./workflowMessages";
 import { FAQ_FALLBACK_MESSAGE, handleChatMessage, type ChatTurn } from "./chat";
 import type { SlotCandidates } from "./slots";
 

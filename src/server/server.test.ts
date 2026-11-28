@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { after, afterEach, before, beforeEach, describe, it, mock } from "node:test";
 import { createInMemoryAbschlagService } from "../app/abschlagService";
-import { WORKFLOW_MESSAGES } from "../app/abschlagWorkflow";
+import { WORKFLOW_MESSAGES } from "../app/workflowMessages";
 import { FAQ_FALLBACK_MESSAGE } from "../app/chat";
 import { FAQ } from "../data/faq";
 import { RouterError, type Router } from "../llm/router";

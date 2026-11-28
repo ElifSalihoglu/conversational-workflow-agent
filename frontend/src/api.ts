@@ -4,28 +4,23 @@
  * transports and validates the response shape.
  */
 
-/** Verification status as reported by the backend. */
-export type AccountStatus =
-  | { readonly verified: false }
-  | { readonly verified: true; readonly kundennummer: string; readonly abschlag: number }
+import type { AccountStatus, ChatApiResponse as SharedChatApiResponse } from '../../src/contract/chatApi'
 
-export type ChatResponseType =
-  | 'faq'
-  | 'fallback'
-  | 'workflow_prompt'
-  | 'authentication_failed'
-  | 'abschlag_changed'
-  | 'employee_callback'
-  | 'no_change'
-  | 'small_talk'
-  | 'workflow_cancelled'
-  | 'workflow_on_hold'
+// The wire types come from the backend contract (src/contract/chatApi.ts), the
+// single source of truth. Type-only import: nothing of it ends up in the bundle.
+export type { AccountStatus }
 
+export type ChatResponseType = SharedChatApiResponse['type']
+
+/**
+ * What this client accepts from the backend. The shared contract lists the
+ * response types the backend sends today; unknown future types are kept as
+ * strings and rendered as plain replies, so `type` is deliberately wider here.
+ */
 export type ChatApiResponse = {
-  readonly conversationId: string
-  /** Unknown future types are kept as strings and rendered as plain replies. */
+  readonly conversationId: SharedChatApiResponse['conversationId']
   readonly type: ChatResponseType | (string & {})
-  readonly reply: string
+  readonly reply: SharedChatApiResponse['reply']
   /** Present only when the backend changes the verification status. */
   readonly account?: AccountStatus
 }
