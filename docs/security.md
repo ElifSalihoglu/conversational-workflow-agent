@@ -9,7 +9,9 @@ Model output is an untrusted proposal. Code decides.
 - **No interpretation can authorize anything.** The entry router can return an intent, a FAQ id and a candidate amount. The workflow interpreter can return `SLOT_VALUES`, `FAQ`, `CANCEL`, `UNSUPPORTED` or `UNCLEAR`. None of these can authenticate, approve, execute or change an amount limit. Cancelling, which has no side effect, is the only transition model output can trigger directly.
 - **Proposed values must appear in the message.** An amount or credential from the model is used only if it appears literally in the current message, and it then passes the same validation as parser values. Values from the conversation history are never accepted: the history is digit-masked.
 - **Inconsistent output fails closed.** A FAQ intent without a FAQ id becomes `UNSUPPORTED`, and `SLOT_VALUES` without a value becomes `UNCLEAR`.
-- **Errors do not change state.** API errors, refusals and malformed output raise an error. The customer gets a generic message and the stored state stays as it was.
+- **Failures do not change state.** A failed turn stores nothing: state and history stay as they were, so the customer can resend. Transient LLM failures return a fixed "try again" message (HTTP 503), all others a generic error (HTTP 500); neither contains upstream details.
+- **A failed interpreter never contributes values, and its turn authenticates and executes nothing.** If it is unavailable, the turn keeps only the values the parser validated on its own. Guesses and ambiguous candidates are dropped. Because the unresolved message might contain a cancellation, a correction or a go-ahead, that turn makes no authentication attempt and runs no business operation; a workflow that is complete afterwards goes on hold until an explicit "jetzt ändern". Credential, quota and configuration failures are not masked this way: they fail the turn.
+- **Retry hints cannot widen what is retried.** `Retry-After` and `x-should-retry` can delay or stop a retry, but never make an authentication, quota, configuration or unusable-output failure retryable.
 - **The model sees little.** The interpreter gets slot names, the requested amount, whether the customer is authenticated, and masked history. It never receives credential values.
 
 ## Prompt injection
@@ -37,8 +39,8 @@ Each change workflow has one `operationId`, and `AbschlagService` applies each I
 
 Logs are one JSON line per event, restricted to primitive values (`src/observability/logger.ts`).
 
-- **Never logged by design:** message text (only its length), Kundennummer, PLZ, amounts, prompts, model output, error messages and the API key.
-- **Tested:** the server and workflow tests assert that message text, credentials and history do not appear in the log lines, and that a leaked upstream error detail does not reach the client or the log.
+- **Never logged by design:** message text (only its length), Kundennummer, PLZ, amounts, prompts, model output, error messages and the API key. The LLM events (`llm.request`, `llm.retry`, `workflow.interpretation_unavailable`) carry only counts, timings, HTTP status, a failure category, the model name and the OpenAI request ID.
+- **Tested:** the server and workflow tests assert that message text, credentials and history do not appear in the log lines, and that a leaked upstream error detail does not reach the client or the log. The LLM log events are tested for a whitelist of primitive fields and for the absence of the input, the prompt and upstream error messages.
 - **Not asserted by tests:** that amounts are absent from logs. They are absent in the current code, but no test pins it.
 
 ## Data
@@ -52,6 +54,8 @@ All customers, identifiers, postal codes, amounts, FAQ texts and policies are in
 - **Authentication of the API itself, CORS handling and TLS.** The server binds to `127.0.0.1` only.
 - **Conversation expiry.** Conversations stay in memory until the process ends.
 - **Concurrency control:** parallel requests for the same conversation are not serialised.
+- **Cancellation on client disconnect:** a turn whose client has gone still completes, stores its state and may execute.
+- **`Retry-After` on 503 responses:** not sent.
 - **Adversarial evaluation** of the real model against injection attempts.
 
 ## Dependencies

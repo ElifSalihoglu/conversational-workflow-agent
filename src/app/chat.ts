@@ -4,6 +4,7 @@ import type { ConversationMessage } from "../conversation/history";
 import { IDLE, type ConversationState } from "../conversation/state";
 import type { Router } from "../llm/router";
 import type { WorkflowInterpreter } from "../llm/workflowInterpreter";
+import { createTurnContext } from "../llm/reliability";
 import { elapsedMs, noopLogger, type EventLogger } from "../observability/logger";
 import type { AbschlagService } from "./abschlagService";
 import {
@@ -53,7 +54,10 @@ export type ChatDependencies = {
  * `state` is the authoritative workflow state; `history` is bounded,
  * untrusted context only. Returns the reply and the next state; storing the
  * state and recording the exchange in the history is the caller's job.
- * Router, interpreter and service errors are propagated to the caller.
+ * Router and service errors are propagated to the caller. So are interpreter
+ * errors, except failures that can go away or concern only one message: those
+ * degrade the turn (see interpretTurn in abschlagWorkflow.ts). All LLM calls of
+ * one turn share one time budget (`llm` below).
  */
 export async function handleChatMessage(
   message: string,
@@ -67,7 +71,9 @@ export async function handleChatMessage(
   }: ChatDependencies,
   history: readonly ConversationMessage[] = [],
 ): Promise<ChatTurn> {
-  const workflowDeps = { abschlag, log, ...(interpret ? { interpret } : {}) };
+  // One logger and one time budget for every LLM call of this turn (router, then interpreter).
+  const llm = createTurnContext(log);
+  const workflowDeps = { abschlag, log, llm, ...(interpret ? { interpret } : {}) };
   // Exact whole-message match only; mixed messages continue below unchanged.
   const smallTalk = detectSmallTalk(message);
 
@@ -88,7 +94,7 @@ export async function handleChatMessage(
   }
 
   const start = performance.now();
-  const decision = await route(message);
+  const decision = await route(message, llm);
   log.info("conversation.route", {
     intent: decision.intent,
     faqId: decision.intent === "FAQ" ? decision.faqId : null,

@@ -47,7 +47,8 @@ Each arrow means "imports from".
 | `src/app/abschlagWorkflow.ts` | Orchestrates one turn: execution holds, interpretation, authentication, the business operation, the reply | the modules above, `abschlagChange.ts`, interpreter types |
 | `src/app/abschlagChange.ts` | The business operation: authentication check, authoritative current amount, ±30 % rule, one side effect. No LLM, no conversation, no reply text | `data`, `domain`, `AbschlagService` |
 | `src/app/abschlagService.ts` | Side-effect boundary with idempotency per `operationId` (in memory) | nothing |
-| `src/llm/openai.ts` | OpenAI client, `OPENAI_MODEL`, and the structured-output request both LLM components make | `openai`, `zod` |
+| `src/llm/reliability.ts` | `OPENAI_*` timeout and retry settings, failure classification, the bounded retry loop with its deadline, and the per-turn LLM context | `openai` (error classes), logger type |
+| `src/llm/openai.ts` | OpenAI client (SDK retries off), `OPENAI_MODEL`, and the structured-output request both LLM components make, run under `reliability.ts` | `openai`, `zod`, `reliability.ts` |
 | `src/llm/router.ts`, `src/llm/workflowInterpreter.ts` | Prompt, schema and normalisation of one LLM component each, with their own error class | `llm/openai.ts`, FAQ catalog |
 | `src/conversation/` | Workflow state type, bounded digit-masked history, conversation store | `contract` |
 | `src/observability/logger.ts` | JSON event logger restricted to primitive values | nothing |
@@ -64,11 +65,46 @@ There are two LLM components. Both use the OpenAI Responses API with structured 
 | Entry router (`router.ts`) | A non-small-talk message while no workflow is active | Intent, FAQ id, candidate amount |
 | Workflow interpreter (`workflowInterpreter.ts`) | Inside a workflow, only when the parser cannot resolve the message | `SLOT_VALUES`, `FAQ`, `CANCEL`, `UNSUPPORTED`, `UNCLEAR` |
 
-- **Configuration:** the model defaults to `gpt-5.4-mini`. Set `OPENAI_MODEL` to change it for the router, the interpreter and the eval commands. A blank value means the default. `OPENAI_API_KEY` is required for anything that calls the model.
+- **Configuration:** `OPENAI_API_KEY` is required for anything that calls the model. The other variables are optional, and unset or blank means the default:
+
+  | Variable | Default | Valid range | Meaning |
+  |---|---|---|---|
+  | `OPENAI_MODEL` | `gpt-5.4-mini` | any model name | Model for the router, the interpreter and the eval commands |
+  | `OPENAI_TIMEOUT_MS` | `10000` | 1 000 – 120 000 | Timeout of one attempt |
+  | `OPENAI_TOTAL_TIMEOUT_MS` | `20000` | 1 000 – 300 000, at least the attempt timeout | Time budget shared by all LLM calls (and retries) of one chat turn |
+  | `OPENAI_MAX_ATTEMPTS` | `3` | 1 – 5 | Attempts per call, first try included; 1 disables retries |
+
+  An invalid value stops the server at start-up with a message naming the variable.
 - **Shared plumbing:** `src/llm/openai.ts` holds one lazily created client and the request call. Prompts, schemas and the interpretation of the result stay in each component. Each component keeps its own error class (`RouterError`, `WorkflowInterpreterError`), messages and `cause` chain, which the server logs as type names and upstream status only.
 - **FAQ grounding:** a FAQ id is only a key into the catalog. It is allowed only if the approved answer directly answers the question; similar topics and individual or future amounts do not qualify. Everything else gets the fixed fallback "Dazu finde ich in den vorliegenden FAQ keine Information." plus what the agent can do. Both prompts are built from `src/data/faq.ts`, so changing the catalog changes the prompts and the evaluation should be re-run.
-- **Output handling:** inconsistent output resolves to the safe side (`FAQ` without an id becomes `UNSUPPORTED`, `SLOT_VALUES` without a value becomes `UNCLEAR`). API errors, refusals and malformed output raise an error; the customer gets a generic message and the stored state is unchanged.
+- **Output handling:** inconsistent output resolves to the safe side (`FAQ` without an id becomes `UNSUPPORTED`, `SLOT_VALUES` without a value becomes `UNCLEAR`). A failed LLM call never changes the stored state: the turn either degrades (interpreter only, see below) or fails, and nothing is saved for a failed turn.
 - **Call count:** the router runs for every non-small-talk message while no workflow is active; the interpreter only for workflow messages the parser cannot resolve. In the tests, simple slot values ("48213", "PLZ 50667", "auf 90 Euro") never reach the interpreter.
+
+### Reliability
+
+All LLM calls go through `src/llm/reliability.ts`. The SDK's own retries are switched off (`maxRetries: 0`, per client and per request), so retries never stack.
+
+- **One budget per turn.** The orchestrator creates one deadline per chat turn and passes it, with the request logger, to the router and the interpreter. A router call followed by an interpreter call share `OPENAI_TOTAL_TIMEOUT_MS`; a call that starts after the deadline fails without a request. Each attempt is also limited by `OPENAI_TIMEOUT_MS` and by what is left of the deadline.
+- **What the deadline guarantees.** The call returns or fails once the deadline has passed (plus timer granularity of about a millisecond), and never starts an upstream request after that. It covers the asynchronous operation: request, response body, and waits between attempts. It aborts the request signal, and it also ends the wait if an operation ignores the signal. The deadline signal is aborted only when the clock agrees that the deadline has passed (a timer that wakes up early re-arms), so a call and the next call of the same turn always agree on whether budget is left. Timers and abort listeners are released in all cases.
+- **What it does not guarantee.** Aborting stops our side of the connection only: the upstream may keep processing, and billing, the request. An operation that ignores its signal is abandoned, not stopped: its late result or error is discarded, so it causes no retry, no state change, no unhandled rejection and no log entry. Synchronous work (parsing a small response) cannot be interrupted. If the browser disconnects during a turn, the turn still completes; there is no cancellation on client disconnect.
+- **Clocks.** Deadlines, attempt timeouts, waits and logged durations use the monotonic clock (`performance.now()`), so a wall-clock jump changes nothing. Only an HTTP-date `Retry-After` is read against the wall clock, and it is converted into a relative wait that is then applied on the monotonic clock.
+- **Retries:** only transient failures, up to `OPENAI_MAX_ATTEMPTS`, with exponential backoff (500 ms doubling to 4 s, half of it random). A `Retry-After` or `retry-after-ms` hint is waited for if it is at most 10 s and fits the budget; otherwise the call fails at once. `x-should-retry: false` stops a retry. No upstream header can make a permanent failure (authentication, quota, configuration, unusable output) retryable. A retry is only started if its wait plus 1 s still fits the deadline.
+
+| Category | Detected as | Retried | Interpreter failure | Router failure |
+|---|---|---|---|---|
+| `rate_limit` | 429 (not quota) | yes | degrade | HTTP 503 |
+| `timeout` | attempt timeout or deadline | yes, within budget | degrade | HTTP 503 |
+| `network` | connection error | yes | degrade | HTTP 503 |
+| `server` | 408, 5xx | yes | degrade | HTTP 503 |
+| `quota` | 429 with `insufficient_quota` | no | turn fails | HTTP 500 |
+| `authentication` | 401, 403 | no | turn fails | HTTP 500 |
+| `configuration` | 400, 404, 422 (for example a wrong model name) | no | turn fails | HTTP 500 |
+| `refusal`, `incomplete`, `invalid_output` | response arrived but is unusable, or parsing failed | no | degrade | HTTP 500 |
+| `aborted`, `unknown` | anything else | no | turn fails | HTTP 500 |
+
+- **Interpreter degradation.** If the interpreter fails in a "degrade" category, the turn continues as if it had answered `UNCLEAR`: nothing it could have proposed is used, the parser's guesses for numbers inside sentences and all ambiguous candidates are dropped, and only values the parser validated on its own (for example labelled ones) are kept. The reply starts with a fixed notice and then asks for what is still missing. Because a cancellation, a correction or a go-ahead may be hidden in the unresolved message, **that turn performs no authentication and no business operation**. If everything needed is present afterwards, the workflow goes on hold ("Ich habe noch nichts geändert …"), and only an explicit go-ahead ("jetzt ändern") on a later turn authenticates and executes. Other categories fail the turn, so a wrong API key or model name stays visible.
+- **Router failure** cannot degrade, because there is no intent without it. Transient categories return HTTP 503 with a fixed German message; everything else keeps the generic 500. In both cases nothing is stored: state and history are as before, and the client can resend the message.
+- **Cost.** A request that times out or is reset may still run, and be billed, upstream, and a retry adds another request. 429 and 5xx rejections are normally not billed. Each request is bounded by `max_output_tokens` (1024), and the budget limits the number of retries.
 
 ## Conversation state and context
 
@@ -97,7 +133,10 @@ The backend writes one JSON line per event, correlated by three IDs:
 | `conversationId` | One conversation | Groups the requests of a conversation |
 | `operationId` | One change workflow | Idempotency key; follows a change across turns |
 
-Events include `chat.request`, `chat.response`, `chat.error`, `conversation.route`, `workflow.started`, `workflow.interpretation`, `workflow.interrupted`, `workflow.slot_collected`, `workflow.slot_rejected`, `workflow.candidate_discarded`, `workflow.amount_updated`, `authentication.result`, `abschlag.validation` and `workflow.completed`. Only primitive values can be logged, which keeps whole objects out of the logs by construction. See [security](security.md) for what is never logged.
+Events include `chat.request`, `chat.response`, `chat.error` (with the LLM failure category), `conversation.route`, `llm.request`, `llm.retry`, `workflow.started`, `workflow.interpretation`, `workflow.interpretation_unavailable`, `workflow.interrupted`, `workflow.slot_collected`, `workflow.slot_rejected`, `workflow.candidate_discarded`, `workflow.amount_updated`, `authentication.result`, `abschlag.validation` and `workflow.completed`. Only primitive values can be logged, which keeps whole objects out of the logs by construction. See [security](security.md) for what is never logged.
+
+- **`llm.request`** is logged once per LLM call with the final, semantic outcome: `component`, `model`, `outcome`, `category`, `attempts`, `latencyMs`, `status`, token counts and the OpenAI request ID. A refusal, an incomplete response or unparsable output is logged as an error with its category, not as a success. `llm.retry` is logged for each retried attempt.
+- **Token counts are what the returned response reports.** Failed or timed-out attempts report none, so the numbers are observed usage, not the total billed across attempts.
 
 ## Known limitations
 
@@ -109,6 +148,6 @@ This is a demonstration project, not a production system.
 - **Scheduled changes never take effect:** nothing makes a scheduled amount current, and customer data is two static fictional fixtures.
 - **Callbacks are recorded in memory only,** with no CRM or ticketing integration.
 - **"At most one change per quarter" is not enforced:** the data has no change history, so the rule is not invented. The FAQ only states it.
-- **No application-level timeout or retry policy** for the OpenAI calls; the OpenAI SDK's defaults apply. An upstream error produces a generic error response.
+- **OpenAI failures:** transient ones are retried within the turn budget, but a router failure still ends the turn with an error (HTTP 503 or 500). The 503 response has no `Retry-After` header. A timed-out request may still be billed upstream, and a client disconnect does not cancel the turn. Worst case, a turn waits about `OPENAI_TOTAL_TIMEOUT_MS` (20 s by default) for the LLM, not per call. The real API's error behaviour (429, 5xx, timeouts), the refusal response shape and the availability of token usage are taken from the SDK's types and covered by mocked tests only; they have not been observed against the live API.
 - **Parser coverage:** amounts in words ("neunzig") and thousands separators ("1.200") are not parsed, so the agent asks again. Relative changes ("um 10 Euro senken") are rejected on purpose. A message that mixes a FAQ question with a labelled value is handled as the value only.
 - Security-related limitations (authentication strength, rate limiting, exposure) are in [security](security.md).

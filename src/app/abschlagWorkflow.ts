@@ -15,6 +15,7 @@ import type {
   WorkflowInterpretation,
   WorkflowInterpreter,
 } from "../llm/workflowInterpreter";
+import { isDegradable, llmErrorCategory, type LlmCallContext } from "../llm/reliability";
 import { elapsedMs, type EventLogger } from "../observability/logger";
 import { executeAuthenticatedAbschlagChange } from "./abschlagChange";
 import type { AbschlagService } from "./abschlagService";
@@ -53,6 +54,8 @@ export type WorkflowDependencies = {
   /** Optional context-aware LLM interpreter for messages the parser cannot resolve. */
   readonly interpret?: WorkflowInterpreter;
   readonly log: EventLogger;
+  /** Logger and turn deadline handed to LLM calls, so one turn has one shared time budget. */
+  readonly llm?: LlmCallContext;
 };
 
 const UNVERIFIED: AccountStatus = { verified: false };
@@ -113,14 +116,16 @@ export async function startChangeAbschlag(
   const extraction = extractSlots(message, nextSlot(workflow));
   // The router already interpreted this message; the interpreter only assigns ambiguous numbers.
   let interpreted: SlotCandidates | null = null;
+  let interpretationUnavailable = false;
   if (extraction.ambiguous && deps.interpret !== undefined) {
-    const interpretation = await interpretTurn(workflow, message, history, "ambiguous", deps.interpret, deps.log);
-    interpreted = interpretation.kind === "SLOT_VALUES" ? interpretation.values : {};
+    const outcome = await interpretTurn(workflow, message, history, "ambiguous", deps.interpret, deps.log, deps.llm);
+    interpretationUnavailable = outcome.unavailable;
+    interpreted = outcome.interpretation.kind === "SLOT_VALUES" ? outcome.interpretation.values : {};
   }
   const turn = await processMessage(
     workflow,
     message,
-    { extraction, interpreted, proposedAmount, deferredNow: workflow.executionOnHold },
+    { extraction, interpreted, proposedAmount, deferredNow: workflow.executionOnHold, interpretationUnavailable },
     deps,
     true,
   );
@@ -167,12 +172,15 @@ export async function continueChangeAbschlag(
   });
   const reason = interpretationReason(extraction);
   let interpreted: SlotCandidates | null = null;
+  let interpretationUnavailable = false;
   // With a permission cue the meaning of the turn is known; the interpreter
   // may still help assign numbers, but cannot turn it into a cancel or a question.
   const valuesOnly = cue !== null;
 
   if (reason !== null && !(valuesOnly && reason === "no_values") && deps.interpret !== undefined) {
-    const proposed = await interpretTurn(workflow, message, history, reason, deps.interpret, log);
+    const outcome = await interpretTurn(workflow, message, history, reason, deps.interpret, log, deps.llm);
+    const proposed = outcome.interpretation;
+    interpretationUnavailable = outcome.unavailable;
     const interpretation: WorkflowInterpretation =
       valuesOnly && proposed.kind !== "SLOT_VALUES" ? { kind: "UNCLEAR" } : proposed;
     // Labelled values in the message are never dropped for a question or a remark.
@@ -202,7 +210,13 @@ export async function continueChangeAbschlag(
     interpreted ??= {};
   }
   const deferredNow = workflow.executionOnHold && !current.executionOnHold;
-  return processMessage(workflow, message, { extraction, interpreted, proposedAmount: null, deferredNow }, deps, false);
+  return processMessage(
+    workflow,
+    message,
+    { extraction, interpreted, proposedAmount: null, deferredNow, interpretationUnavailable },
+    deps,
+    false,
+  );
 }
 
 /** Puts the workflow on hold ("noch nichts ändern") or releases it ("jetzt ändern"). */
@@ -257,6 +271,22 @@ export function toWorkflowContext(
   };
 }
 
+type InterpretationOutcome = {
+  readonly interpretation: WorkflowInterpretation;
+  /** The interpreter failed and was skipped; `interpretation` is then UNCLEAR. */
+  readonly unavailable: boolean;
+};
+
+/**
+ * Asks the interpreter. If it fails for a reason that can go away or that only
+ * concerns this message (timeout, rate limit, network, server error, refusal,
+ * incomplete or invalid output), the turn continues as if it had answered
+ * UNCLEAR: nothing it could have proposed is used, ambiguous candidates and
+ * the parser's guesses are dropped by the same code path, and only values the
+ * parser validated on its own survive. Credential, quota and configuration
+ * failures and unknown errors are not hidden: they propagate and the turn fails
+ * without changing the stored state.
+ */
 async function interpretTurn(
   workflow: ChangeAbschlagWorkflow,
   message: string,
@@ -264,18 +294,32 @@ async function interpretTurn(
   reason: InterpretationReason,
   interpret: WorkflowInterpreter,
   log: EventLogger,
-): Promise<WorkflowInterpretation> {
+  llm?: LlmCallContext,
+): Promise<InterpretationOutcome> {
   const start = performance.now();
-  const interpretation = await interpret(message, toWorkflowContext(workflow, history));
-  log.info("workflow.interpretation", {
-    reason,
-    kind: interpretation.kind,
-    faqId: interpretation.kind === "FAQ" ? interpretation.faqId : null,
-    historyMessages: history.length,
-    latencyMs: elapsedMs(start),
-    operationId: workflow.operationId,
-  });
-  return interpretation;
+  try {
+    const interpretation = await interpret(message, toWorkflowContext(workflow, history), llm);
+    log.info("workflow.interpretation", {
+      reason,
+      kind: interpretation.kind,
+      faqId: interpretation.kind === "FAQ" ? interpretation.faqId : null,
+      historyMessages: history.length,
+      latencyMs: elapsedMs(start),
+      operationId: workflow.operationId,
+    });
+    return { interpretation, unavailable: false };
+  } catch (error) {
+    const category = llmErrorCategory(error);
+    if (category === null || !isDegradable(category)) throw error;
+    log.info("workflow.interpretation_unavailable", {
+      reason,
+      category,
+      latencyMs: elapsedMs(start),
+      historyMessages: history.length,
+      operationId: workflow.operationId,
+    });
+    return { interpretation: { kind: "UNCLEAR" }, unavailable: true };
+  }
 }
 
 /** Ends the workflow without any side effect. */
@@ -328,9 +372,22 @@ async function processMessage(
   let account: AccountStatus | undefined;
   let justAuthenticated = false;
 
+  // The interpreter was needed for this message but failed, so what the customer
+  // meant is not fully known: a cancellation, a correction or a go-ahead may be
+  // hiding in it. Values the parser validated on its own are kept, but nothing
+  // is authenticated or executed on this turn. If everything needed is now
+  // present, the workflow goes on hold, so only an explicit go-ahead
+  // ("jetzt ändern") on a later turn executes it.
+  const unresolved = input.interpretationUnavailable;
+  if (unresolved && workflow.requestedAmount !== null && nextSlot(workflow) === null && !workflow.executionOnHold) {
+    workflow = { ...workflow, executionOnHold: true };
+    log.info("workflow.execution_deferred", { operationId: workflow.operationId, reason: "interpretation_unavailable" });
+  }
+
   // Authenticate as soon as both credentials are present; they are cleared either way.
   const { credentials } = workflow;
   if (
+    !unresolved &&
     credentials.status === "collecting" &&
     credentials.kundennummer !== null &&
     credentials.plz !== null
@@ -367,6 +424,7 @@ async function processMessage(
 
   // Complete information is not permission: a workflow on hold never executes.
   if (
+    !unresolved &&
     workflow.credentials.status === "authenticated" &&
     workflow.requestedAmount !== null &&
     !workflow.executionOnHold
@@ -384,7 +442,8 @@ async function processMessage(
   const amountNote = updatedAmount === null ? "" : `${WORKFLOW_MESSAGES.amountUpdated(updatedAmount)} `;
   // Acknowledge a fresh defer request while information is still missing.
   const deferNote = input.deferredNow && nextSlot(workflow) !== null ? `${WORKFLOW_MESSAGES.deferNoted} ` : "";
-  const prefix = `${intro}${amountNote}${deferNote}`;
+  const unavailableNote = input.interpretationUnavailable ? `${WORKFLOW_MESSAGES.interpretationUnavailable} ` : "";
+  const prefix = `${intro}${amountNote}${deferNote}${unavailableNote}`;
   const response: ChatResponse = relativeAmount
     ? { type: "workflow_prompt", reply: `${prefix}${WORKFLOW_MESSAGES.relativeAmount}`, awaiting: "amount" }
     : merged.rejected !== null

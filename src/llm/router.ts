@@ -2,7 +2,8 @@ import type OpenAI from "openai";
 import { z } from "zod";
 import { FAQ } from "../data/faq";
 import { FAQ_IDS, type FaqId } from "../domain/faq";
-import { getOpenAIClient, requestStructuredOutput } from "./openai";
+import { getOpenAIClient, requestStructuredOutput, responseFailureCategory } from "./openai";
+import type { LlmCallContext, LlmErrorCategory } from "./reliability";
 
 export const INTENTS = ["FAQ", "CHANGE_ABSCHLAG", "UNSUPPORTED"] as const;
 
@@ -16,13 +17,18 @@ export type RouteDecision =
   | { readonly intent: "CHANGE_ABSCHLAG"; readonly requestedAmount: number | null }
   | { readonly intent: "UNSUPPORTED" };
 
-export type Router = (message: string) => Promise<RouteDecision>;
+/** `call` carries the logger and the turn deadline for the LLM request; fakes may ignore it. */
+export type Router = (message: string, call?: LlmCallContext) => Promise<RouteDecision>;
 
 /** Raised when a routing decision cannot be obtained or trusted. */
 export class RouterError extends Error {
-  constructor(message: string, options?: { cause?: unknown }) {
+  /** Why the request failed, when known; see llmErrorCategory. */
+  readonly category: LlmErrorCategory | undefined;
+
+  constructor(message: string, options?: { cause?: unknown; category?: LlmErrorCategory }) {
     super(message, options);
     this.name = "RouterError";
+    this.category = options?.category;
   }
 }
 
@@ -82,21 +88,25 @@ export function toRouteDecision(output: RouterOutput): RouteDecision {
 export async function routeMessage(
   message: string,
   client: OpenAI = getOpenAIClient(),
+  call: LlmCallContext = {},
 ): Promise<RouteDecision> {
   // The Zod helper validates the output against the schema and throws on mismatch.
   const response = await requestStructuredOutput(
     client,
-    { instructions: INSTRUCTIONS, input: message, schema: RouterOutputSchema, name: "route_decision" },
-    (cause) => new RouterError("Routing request failed", { cause }),
+    { instructions: INSTRUCTIONS, input: message, schema: RouterOutputSchema, name: "route_decision", component: "router" },
+    (cause, category) => new RouterError("Routing request failed", { cause, category }),
+    call,
   );
 
   if (response.status !== "completed") {
     const reason = response.incomplete_details?.reason ?? "unknown";
-    throw new RouterError(`Unexpected response status: ${response.status} (${reason})`);
+    throw new RouterError(`Unexpected response status: ${response.status} (${reason})`, { category: "incomplete" });
   }
   // Null when the model refused or returned no structured output.
   if (response.output_parsed === null) {
-    throw new RouterError("Response contained no routing decision");
+    throw new RouterError("Response contained no routing decision", {
+      category: responseFailureCategory(response) ?? "invalid_output",
+    });
   }
   return toRouteDecision(response.output_parsed);
 }
