@@ -1,0 +1,318 @@
+/* ---------- Layout ---------- */
+
+.app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.layout {
+  flex: 1;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 40px 24px;
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+  /* Rows keep their natural height instead of stretching to fill the page. */
+  align-content: start;
+}
+
+@media (max-width: 860px) {
+  .layout {
+    grid-template-columns: 1fr;
+    padding: 24px 16px;
+    gap: 24px;
+  }
+}
+
+/* ---------- Header ---------- */
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.header__brand {
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.header__status {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.header__online {
+  color: var(--success);
+}
+
+/* ---------- Cards (shared) ---------- */
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.card__title {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+/* ---------- Customer panel ---------- */
+
+.customer-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.customer-panel__intro h1 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin-bottom: 4px;
+}
+
+.customer-card {
+  padding: 24px;
+}
+
+.customer-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.badge--success {
+  color: var(--success);
+  background: var(--success-bg);
+}
+
+.badge--neutral {
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.customer-card__details {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.customer-card__details > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.customer-card__details > div:last-child {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.customer-card__details dt {
+  color: var(--muted);
+}
+
+.customer-card__details dd {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.customer-card__amount {
+  font-weight: 600;
+}
+
+/* ---------- Chat panel ---------- */
+
+.chat-panel {
+  display: flex;
+  flex-direction: column;
+  /* Fixed height so the message log scrolls and the input stays visible. */
+  height: max(480px, min(720px, calc(100vh - 140px)));
+}
+
+.chat-panel__header {
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.chat-panel__header .muted {
+  font-size: 0.875rem;
+  margin-top: 2px;
+}
+
+.chat-panel__log {
+  flex: 1;
+  min-height: 0;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+}
+
+.chat-panel__composer {
+  display: flex;
+  gap: 8px;
+  padding: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.chat-panel__composer input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  outline: none;
+}
+
+.chat-panel__composer input::placeholder {
+  color: var(--muted);
+}
+
+.chat-panel__composer input:focus {
+  border-color: var(--primary);
+  background: var(--surface);
+}
+
+.chat-panel__composer button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  flex-shrink: 0;
+  color: #fff;
+  background: var(--primary);
+  border: 0;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.chat-panel__composer button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.chat-panel__composer button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* ---------- Messages ---------- */
+
+.message {
+  display: flex;
+}
+
+.message--user {
+  justify-content: flex-end;
+}
+
+.message__bubble {
+  max-width: min(75%, 520px);
+  padding: 10px 16px;
+  border-radius: var(--radius-lg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.message--user .message__bubble {
+  color: #fff;
+  background: var(--primary);
+  border-bottom-right-radius: 4px;
+}
+
+.message--assistant .message__bubble {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-bottom-left-radius: 4px;
+}
+
+.message--loading .message__bubble {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.message--error .message__bubble {
+  color: #9b1c1c;
+  background: #fdf1f1;
+  border-color: #f3d4d4;
+}
+
+/* ---------- Result card ---------- */
+
+.result-card {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  max-width: min(85%, 560px);
+  padding: 16px;
+  border-radius: var(--radius-md);
+}
+
+.result-card--success {
+  background: var(--success-bg);
+  border: 1px solid color-mix(in srgb, var(--success) 25%, transparent);
+}
+
+.result-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  color: #fff;
+  background: var(--success);
+  border-radius: var(--radius-pill);
+}
+
+.result-card--info {
+  background: color-mix(in srgb, var(--primary) 6%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--primary) 20%, transparent);
+}
+
+.result-card--info .result-card__icon {
+  background: var(--primary);
+}
+
+.result-card__title {
+  font-weight: 600;
+  color: var(--success);
+}
+
+.result-card--info .result-card__title {
+  color: var(--primary);
+}
+
+.result-card__detail {
+  margin-top: 2px;
+  color: var(--text);
+  font-size: 0.875rem;
+}

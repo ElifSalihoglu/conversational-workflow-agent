@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Secrets and local environment (only .env.example is tracked)
+.env
+.env.*
+!.env.example
+
+# Build output and caches
+dist/
+coverage/
+*.tsbuildinfo
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Local tooling and editor files
+CLAUDE.md
+.claude/settings.local.json
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.swp

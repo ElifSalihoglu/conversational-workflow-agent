@@ -1,0 +1,26 @@
+{
+  "name": "conversational-workflow-agent",
+  "version": "0.1.0",
+  "description": "Stateful German-language customer-service chat agent with deterministic workflow execution (LLM proposes, code authorizes).",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/run-tests.mjs",
+    "start": "tsx --env-file=.env src/server/main.ts",
+    "eval:faq": "tsx --env-file=.env eval/runFaqEval.ts",
+    "eval:faq:hard": "tsx --env-file=.env eval/runFaqHardEval.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "openai": "^6.49.0",
+    "zod": "^4.6.5"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  }
+}

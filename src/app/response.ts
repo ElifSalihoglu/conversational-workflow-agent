@@ -1,0 +1,35 @@
+import type { WorkflowSlot } from "../conversation/state";
+import type { FaqId } from "../domain/faq";
+import type { SmallTalkCategory } from "./smallTalk";
+
+/**
+ * Verification status reported to the client. Sent only on turns that change
+ * it; omitted otherwise. A verified status contains only the minimum needed
+ * for display: never the PLZ or other customer fields.
+ */
+export type AccountStatus =
+  | { readonly verified: false }
+  | { readonly verified: true; readonly kundennummer: string; readonly abschlag: number };
+
+/**
+ * Business-level chat result returned to the client. Each `type` carries
+ * only the fields that make sense for it. Never contains customer data,
+ * credentials, prompts or model output.
+ */
+export type ChatResponse =
+  | { readonly type: "faq"; readonly reply: string; readonly faqId: FaqId }
+  | { readonly type: "fallback"; readonly reply: string }
+  | { readonly type: "small_talk"; readonly reply: string; readonly category: SmallTalkCategory }
+  | { readonly type: "workflow_prompt"; readonly reply: string; readonly awaiting: WorkflowSlot }
+  /** All information is complete, but the customer asked to wait before executing. */
+  | { readonly type: "workflow_on_hold"; readonly reply: string }
+  | {
+      readonly type: "authentication_failed";
+      readonly reply: string;
+      /** false when the workflow was ended after too many failed attempts. */
+      readonly canRetry: boolean;
+    }
+  | { readonly type: "abschlag_changed"; readonly reply: string; readonly newAmount: number }
+  | { readonly type: "employee_callback"; readonly reply: string }
+  | { readonly type: "no_change"; readonly reply: string }
+  | { readonly type: "workflow_cancelled"; readonly reply: string };
