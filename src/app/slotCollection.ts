@@ -9,6 +9,7 @@ import {
 } from "../workflow/credentials";
 import {
   amountHasChangeEvidence,
+  isQuestionShaped,
   rejectsAmount,
   numbersInText,
   type SlotCandidates,
@@ -111,6 +112,7 @@ export function collectCandidates(
         parsed: candidates,
         missing: missingSlots(workflow),
         aboutWorkflow: amountHasChangeEvidence(message),
+        questionShaped: isQuestionShaped(message),
       },
       log,
     ),

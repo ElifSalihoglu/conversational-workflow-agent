@@ -1,6 +1,6 @@
 import type { WorkflowSlot } from "../contract/chatApi";
 import { credentialSecrets, missingCredentialSlots } from "../workflow/credentials";
-import type { AuthenticatedBase, ConversationState, CredentialState } from "../workflow/types";
+import { IDLE, type AuthenticatedBase, type ConversationState, type CredentialState } from "../workflow/types";
 
 /**
  * Explicit, slot-based conversation state.
@@ -17,7 +17,7 @@ export type ChangeAbschlagWorkflow = AuthenticatedBase<"CHANGE_ABSCHLAG"> & {
   readonly requestedAmount: number | null;
 };
 
-export const IDLE: ConversationState = { status: "idle" };
+export { IDLE };
 
 /** Credential values the workflow holds right now; see credentialSecrets. */
 export function knownCredentialValues(workflow: ChangeAbschlagWorkflow): string[] {

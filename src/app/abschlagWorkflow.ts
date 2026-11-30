@@ -1,15 +1,5 @@
-import type {
-  AccountStatus,
-  ChatResponse,
-  WorkflowSlot,
-} from "../contract/chatApi";
-import type {
-  ChatTurn,
-  InterpretationReason,
-  WorkflowRuntime,
-} from "../workflow/types";
-import { isSameAbschlagAmount } from "../domain/abschlag";
-import type { Customer } from "../domain/customer";
+import type { AccountStatus, ChatResponse, WorkflowSlot } from "../contract/chatApi";
+import type { ConversationMessage } from "../conversation/history";
 import {
   IDLE,
   knownCredentialValues,
@@ -17,63 +7,50 @@ import {
   type ChangeAbschlagWorkflow,
   type ConversationState,
 } from "../conversation/state";
-import type { ConversationMessage } from "../conversation/history";
-import { getFaqAnswer } from "../data/faq";
-import type { ConversationGenerator } from "../llm/conversation";
-import type {
-  WorkflowContext,
-  WorkflowInterpretation,
-  WorkflowInterpreter,
-} from "../llm/workflowInterpreter";
-import {
-  isDegradable,
-  llmErrorCategory,
-  type LlmCallContext,
-} from "../llm/reliability";
-import { elapsedMs, type EventLogger } from "../observability/logger";
-import { executeAuthenticatedAbschlagChange } from "./abschlagChange";
-import { isResumeCue } from "./conversationGuard";
-import { answerGeneral } from "./generalConversation";
-import type { AbschlagService } from "./abschlagService";
-import { WORKFLOW_MESSAGES } from "./workflowMessages";
+import { isSameAbschlagAmount } from "../domain/abschlag";
+import type { Customer } from "../domain/customer";
+import type { WorkflowContext } from "../llm/workflowInterpreter";
+import type { EventLogger } from "../observability/logger";
 import { authenticateStep, initialCredentials, MAX_AUTH_ATTEMPTS } from "../workflow/credentials";
-import {
-  collectCandidates,
-  mergeCandidates,
-  reclassifyCredential,
-  type TurnInput,
-} from "./slotCollection";
+import { continueWorkflow, remindWorkflow, startWorkflow } from "../workflow/engine";
+import type { ChatTurn, InterpretationReason, WorkflowDefinition, WorkflowDeps } from "../workflow/types";
+import { executeAuthenticatedAbschlagChange } from "./abschlagChange";
+import type { AbschlagService } from "./abschlagService";
+import { collectCandidates, mergeCandidates, reclassifyCredential, type TurnInput } from "./slotCollection";
 import {
   amountHasChangeEvidence,
+  executionCue,
+  extractSlots,
+  isUnambiguousSlotInput,
   rejectedAmounts,
   rejectsAmount,
-  extractSlots,
-  executionCue,
-  isCancelRequest,
-  isUnambiguousSlotInput,
   type SlotCandidates,
   type SlotExtraction,
 } from "./slots";
+import { WORKFLOW_MESSAGES } from "./workflowMessages";
 
 /*
- * Deterministic, slot-based CHANGE_ABSCHLAG workflow.
+ * The CHANGE_ABSCHLAG workflow: a WorkflowDefinition for the generic engine
+ * (workflow/engine.ts), which owns the conversation protocol (cancel, hold and
+ * resume cues, interruptions, interpreter degradation).
  *
- * Every turn: extract candidates → verify/validate → merge into state →
- * authenticate once both credentials are present → decide with the ±30%
- * rule once authenticated and an amount is known → exactly one side effect
- * through AbschlagService. The LLM is consulted only for messages the
- * deterministic parser cannot resolve, and only proposes an interpretation;
- * every decision and state transition is made here in code.
+ * This file keeps what is specific to the Abschlag: parsing amounts, merging
+ * slots, authenticating once both credentials are present, the ±30% rule and
+ * exactly one side effect through AbschlagService, and the replies. The LLM
+ * only proposes an interpretation; every decision and state transition is
+ * made in code.
  */
 
 export { MAX_AUTH_ATTEMPTS };
-
 export type { ChatTurn };
 
+export type AbschlagServices = { readonly abschlag: AbschlagService };
+
 /** The shared workflow runtime plus the Abschlag side-effect service. */
-export type WorkflowDependencies = WorkflowRuntime & {
-  readonly abschlag: AbschlagService;
-};
+export type WorkflowDependencies = WorkflowDeps<AbschlagServices>;
+
+/** `raw` is what the parser found; `extraction` is `raw` after dropping an amount the message does not tie to the change. */
+type AbschlagParsed = { readonly raw: SlotExtraction; readonly extraction: SlotExtraction };
 
 const UNVERIFIED: AccountStatus = { verified: false };
 
@@ -128,242 +105,105 @@ function pendingResponse(
   };
 }
 
+
+export const abschlagWorkflow: WorkflowDefinition<
+  ChangeAbschlagWorkflow,
+  SlotCandidates,
+  AbschlagParsed,
+  AbschlagServices
+> = {
+  type: "CHANGE_ABSCHLAG",
+  routing: {
+    intent: "CHANGE_ABSCHLAG",
+    description: "The customer wants to change (set, raise, lower) their monthly Abschlag.",
+  },
+  create: ({ operationId, message }) => ({
+    type: "CHANGE_ABSCHLAG",
+    requestedAmount: null,
+    credentials: initialCredentials(),
+    failedAuthAttempts: 0,
+    // "…auf 90 Euro ändern, aber noch nicht ausführen" defers from the first message on.
+    executionOnHold: executionCue(message) === "defer",
+    operationId,
+  }),
+  parse(workflow, message, phase) {
+    if (phase === "start") {
+      const raw = extractSlots(message, nextSlot(workflow));
+      // "Nicht 90 Euro": a rejected amount is never taken from the first message.
+      const extraction: SlotExtraction =
+        raw.candidates.amount !== undefined && rejectsAmount(message)
+          ? { ...raw, candidates: withoutAmount(raw.candidates) }
+          : raw;
+      return { raw, extraction };
+    }
+    const raw = extractSlots(message, nextSlot(workflow), { amountKnown: workflow.requestedAmount !== null });
+    // An amount the message does not tie to the change (another topic) is never taken from the parser,
+    // and the interpreter's amount needs the same tie (see collectCandidates).
+    const extraction: SlotExtraction =
+      raw.candidates.amount !== undefined && (!amountHasChangeEvidence(message) || rejectsAmount(message))
+        ? { ...raw, candidates: withoutAmount(raw.candidates) }
+        : raw;
+    return { raw, extraction };
+  },
+  interpretationReason: ({ raw }, message) => reasonFor(raw, message),
+  hasExplicitValues: ({ raw }) =>
+    raw.guessedSlot === null &&
+    (Object.keys(raw.candidates).length > 0 || raw.relativeAmount || raw.reclassifiedAs !== null),
+  hasCandidates: ({ extraction }) => Object.keys(extraction.candidates).length > 0,
+  awaiting: nextSlot,
+  async advance(workflow, turn, deps, isStart) {
+    const current = isStart ? workflow : withoutRejectedAmount(workflow, turn.message, deps.log);
+    const result = await processMessage(
+      current,
+      turn.message,
+      {
+        extraction: turn.parsed.extraction,
+        interpreted: turn.interpreted,
+        proposedAmount: turn.routerHint,
+        deferredNow: turn.deferredNow,
+        interpretationUnavailable: turn.interpretationUnavailable,
+        ambiguityUnresolved: turn.ambiguityUnresolved,
+      },
+      deps,
+      isStart,
+    );
+    // A new workflow always starts unverified, unless this very turn authenticated.
+    return isStart ? { ...result, account: result.account ?? UNVERIFIED } : result;
+  },
+  pending: pendingResponse,
+  contextFor: toWorkflowContext,
+  secrets: knownCredentialValues,
+  logFields: (workflow) => ({
+    workflowType: workflow.type,
+    missing: missingSlots(workflow).join(",") || null,
+    authenticated: workflow.credentials.status === "authenticated",
+    operationId: workflow.operationId,
+  }),
+};
+
+// Entry points kept for callers and tests that predate the generic engine.
+
 /** Starts a new workflow after the router proposed CHANGE_ABSCHLAG. */
-export async function startChangeAbschlag(
+export const startChangeAbschlag = (
   proposedAmount: number | null,
   message: string,
   operationId: string,
   deps: WorkflowDependencies,
   history: readonly ConversationMessage[] = [],
-): Promise<ChatTurn> {
-  const workflow: ChangeAbschlagWorkflow = {
-    type: "CHANGE_ABSCHLAG",
-    requestedAmount: null,
-    credentials: { status: "collecting", kundennummer: null, plz: null },
-    failedAuthAttempts: 0,
-    // "…auf 90 Euro ändern, aber noch nicht ausführen" defers from the first message on.
-    executionOnHold: executionCue(message) === "defer",
-    operationId,
-  };
-  deps.log.info("workflow.started", {
-    workflowType: workflow.type,
-    operationId,
-  });
-  if (workflow.executionOnHold)
-    deps.log.info("workflow.execution_deferred", { operationId });
-  const parsedStart = extractSlots(message, nextSlot(workflow));
-  // "Nicht 90 Euro": a rejected amount is never taken from the first message.
-  const extraction: SlotExtraction =
-    parsedStart.candidates.amount !== undefined && rejectsAmount(message)
-      ? { ...parsedStart, candidates: withoutAmount(parsedStart.candidates) }
-      : parsedStart;
-  // The router already interpreted this message; the interpreter only assigns ambiguous numbers.
-  let interpreted: SlotCandidates | null = null;
-  let interpretationUnavailable = false;
-  if (extraction.ambiguous && deps.interpret !== undefined) {
-    const outcome = await interpretTurn(
-      workflow,
-      message,
-      history,
-      "ambiguous",
-      deps.interpret,
-      deps.log,
-      deps.llm,
-    );
-    interpretationUnavailable = outcome.unavailable;
-    interpreted =
-      outcome.interpretation.kind === "SLOT_VALUES"
-        ? outcome.interpretation.values
-        : {};
-  }
-  const turn = await processMessage(
-    workflow,
-    message,
-    {
-      extraction,
-      interpreted,
-      proposedAmount,
-      deferredNow: workflow.executionOnHold,
-      interpretationUnavailable,
-      ambiguityUnresolved: extraction.ambiguous && !providesValues(interpreted),
-    },
-    deps,
-    true,
-  );
-  // A new workflow always starts unverified, unless this very turn authenticated.
-  return { ...turn, account: turn.account ?? UNVERIFIED };
-}
+): Promise<ChatTurn> =>
+  startWorkflow(abschlagWorkflow, { operationId, message, routerHint: proposedAmount }, deps, history);
 
-/**
- * Repeats the prompt for the next missing slot after a small-talk
- * acknowledgement. Pure: the workflow is returned unchanged (no slot,
- * authentication, validation, side effect or new operationId).
- */
-export function remindChangeAbschlag(
-  workflow: ChangeAbschlagWorkflow,
-  acknowledgement: string,
-): ChatTurn {
-  return {
-    response: pendingResponse(workflow, `${acknowledgement} `, "ask"),
-    state: active(workflow),
-  };
-}
+/** Repeats the prompt for the next missing slot after a small-talk acknowledgement. */
+export const remindChangeAbschlag = (workflow: ChangeAbschlagWorkflow, acknowledgement: string): ChatTurn =>
+  remindWorkflow(abschlagWorkflow, workflow, acknowledgement);
 
-/**
- * Handles a message while the workflow is active. Never calls the entry router.
- *
- * Simple values ("48213", "PLZ 50667", "95 Euro") are handled by the
- * deterministic parser alone. Only a message the parser cannot resolve on its
- * own (no value, ambiguous numbers, or a number in a sentence that may not
- * answer the question) is interpreted in context. The interpretation is a
- * proposal: FAQ answers come from the catalog, values are verified and
- * validated, and the workflow state is only changed by this module.
- */
-export async function continueChangeAbschlag(
+/** Handles a message while the workflow is active. Never calls the entry router. */
+export const continueChangeAbschlag = (
   current: ChangeAbschlagWorkflow,
   message: string,
   deps: WorkflowDependencies,
   history: readonly ConversationMessage[] = [],
-): Promise<ChatTurn> {
-  const { log } = deps;
-  if (isCancelRequest(message)) {
-    return cancel(current, "phrase", log);
-  }
-
-  // Execution permission is decided here from explicit wording, never by the model.
-  const cue = executionCue(message);
-  // "Okay, machen wir weiter": back to the paused workflow. Only repeats what is needed; never a go-ahead.
-  if (cue === null && isResumeCue(message)) {
-    log.info("workflow.resumed", {
-      awaiting: nextSlot(current),
-      operationId: current.operationId,
-    });
-    return {
-      response: pendingResponse(
-        current,
-        `${WORKFLOW_MESSAGES.resumed} `,
-        "ask",
-      ),
-      state: active(current),
-    };
-  }
-  const workflow = applyExecutionCue(current, cue, log);
-
-  const parsed = extractSlots(message, nextSlot(workflow), {
-    amountKnown: workflow.requestedAmount !== null,
-  });
-  const reason = interpretationReason(parsed, message);
-  // An amount the message does not tie to the change (another topic) is never taken from the parser,
-  // and the interpreter's amount needs the same tie (see collectCandidates).
-  const extraction: SlotExtraction =
-    parsed.candidates.amount !== undefined &&
-    (!amountHasChangeEvidence(message) || rejectsAmount(message))
-      ? { ...parsed, candidates: withoutAmount(parsed.candidates) }
-      : parsed;
-  let interpreted: SlotCandidates | null = null;
-  let interpretationUnavailable = false;
-  // With a permission cue the meaning of the turn is known; the interpreter
-  // may still help assign numbers, but cannot turn it into a cancel or a question.
-  const valuesOnly = cue !== null;
-
-  if (
-    reason !== null &&
-    !(valuesOnly && reason === "no_values") &&
-    deps.interpret !== undefined
-  ) {
-    const outcome = await interpretTurn(
-      workflow,
-      message,
-      history,
-      reason,
-      deps.interpret,
-      log,
-      deps.llm,
-    );
-    const proposed = outcome.interpretation;
-    interpretationUnavailable = outcome.unavailable;
-    const interpretation: WorkflowInterpretation =
-      valuesOnly && proposed.kind !== "SLOT_VALUES"
-        ? { kind: "UNCLEAR" }
-        : proposed;
-    // Labelled values in the message are never dropped for a question or a remark.
-    const hasLabelledValues =
-      reason === "ambiguous" && Object.keys(extraction.candidates).length > 0;
-    switch (interpretation.kind) {
-      case "CANCEL":
-        return cancel(workflow, "interpreted", log);
-      case "FAQ":
-        if (hasLabelledValues) break;
-        return interruption(workflow, "faq", log, {
-          type: "faq",
-          reply: `${getFaqAnswer(interpretation.faqId)}\n\n${pendingResponse(workflow, "", "resume").reply}`,
-          faqId: interpretation.faqId,
-        });
-      case "GENERAL": {
-        // Explicit workflow values (labelled, not merely guessed from the awaited slot) next to a general
-        // question: ambiguous. Nothing is applied and nothing is answered; the customer is asked to separate them.
-        const explicitValues =
-          parsed.guessedSlot === null &&
-          (Object.keys(parsed.candidates).length > 0 ||
-            parsed.relativeAmount ||
-            parsed.reclassifiedAs !== null);
-        const resume = pendingResponse(workflow, "", "resume").reply;
-        if (explicitValues) {
-          return interruption(workflow, "mixed_intent", log, {
-            type: "clarification",
-            reply: `${WORKFLOW_MESSAGES.mixedIntent}
-
-${resume}`,
-          });
-        }
-        // Numbers in a general message are not workflow values; the workflow is returned unchanged.
-        const general = await answerGeneral(message, {
-          converse: deps.converse,
-          chatContext: deps.chatContext ?? [],
-          log,
-          llm: deps.llm,
-          declineReply: WORKFLOW_MESSAGES.notInFaq,
-          unavailableReply: WORKFLOW_MESSAGES.generalUnavailable,
-          secrets: knownCredentialValues(workflow),
-          resume,
-        });
-        return {
-          ...interruption(workflow, "general", log, general.response),
-          ...(general.chatContext === undefined
-            ? {}
-            : { chatContext: general.chatContext }),
-        };
-      }
-      case "UNSUPPORTED":
-        if (hasLabelledValues) break;
-        return interruption(workflow, "unsupported", log, {
-          type: "fallback",
-          reply: `${WORKFLOW_MESSAGES.notInFaq}\n\n${pendingResponse(workflow, "", "resume").reply}`,
-        });
-      case "SLOT_VALUES":
-        interpreted = interpretation.values;
-        break;
-      case "UNCLEAR":
-        break;
-    }
-    interpreted ??= {};
-  }
-  const deferredNow = workflow.executionOnHold && !current.executionOnHold;
-  return processMessage(
-    withoutRejectedAmount(workflow, message, log),
-    message,
-    {
-      extraction,
-      interpreted,
-      proposedAmount: null,
-      deferredNow,
-      interpretationUnavailable,
-      ambiguityUnresolved: extraction.ambiguous && !providesValues(interpreted),
-    },
-    deps,
-    false,
-  );
-}
+): Promise<ChatTurn> => continueWorkflow(abschlagWorkflow, current, message, deps, history);
 
 /** "Nicht auf 90 Euro" while 90 is collected: the amount is invalid until a new one is given. */
 function withoutRejectedAmount(
@@ -384,34 +224,12 @@ function withoutRejectedAmount(
   return { ...workflow, requestedAmount: null };
 }
 
-/** Puts the workflow on hold ("noch nichts ändern") or releases it ("jetzt ändern"). */
-function applyExecutionCue(
-  workflow: ChangeAbschlagWorkflow,
-  cue: "defer" | "proceed" | null,
-  log: EventLogger,
-): ChangeAbschlagWorkflow {
-  const onHold =
-    cue === "defer"
-      ? true
-      : cue === "proceed"
-        ? false
-        : workflow.executionOnHold;
-  if (onHold === workflow.executionOnHold) return workflow;
-  log.info(
-    onHold ? "workflow.execution_deferred" : "workflow.execution_released",
-    {
-      operationId: workflow.operationId,
-    },
-  );
-  return { ...workflow, executionOnHold: onHold };
-}
-
 /**
  * Why the parser's result is not enough on its own; null when it is. The parser
  * result is used alone only for unambiguous, state-appropriate input: a plain
  * value, a labelled credential, or an amount that is clearly about the change.
  */
-function interpretationReason(
+function reasonFor(
   extraction: SlotExtraction,
   message: string,
 ): InterpretationReason | null {
@@ -423,14 +241,6 @@ function interpretationReason(
     extraction.reclassifiedAs === null;
   if (nothingFound) return "no_values";
   return isUnambiguousSlotInput(message, extraction) ? null : "not_slot_shaped";
-}
-
-/** Whether the interpreter proposed at least one value (an empty proposal resolves nothing). */
-function providesValues(interpreted: SlotCandidates | null): boolean {
-  return (
-    interpreted !== null &&
-    Object.values(interpreted).some((value) => value !== undefined)
-  );
 }
 
 function withoutAmount(candidates: SlotCandidates): SlotCandidates {
@@ -463,96 +273,6 @@ export function toWorkflowContext(
     authenticated: credentials.status === "authenticated",
     recentConversation: history,
   };
-}
-
-type InterpretationOutcome = {
-  readonly interpretation: WorkflowInterpretation;
-  /** The interpreter failed and was skipped; `interpretation` is then UNCLEAR. */
-  readonly unavailable: boolean;
-};
-
-/**
- * Asks the interpreter. If it fails for a reason that can go away or that only
- * concerns this message (timeout, rate limit, network, server error, refusal,
- * incomplete or invalid output), the turn continues as if it had answered
- * UNCLEAR: nothing it could have proposed is used, ambiguous candidates and
- * the parser's guesses are dropped by the same code path, and only values the
- * parser validated on its own survive. Credential, quota and configuration
- * failures and unknown errors are not hidden: they propagate and the turn fails
- * without changing the stored state.
- */
-async function interpretTurn(
-  workflow: ChangeAbschlagWorkflow,
-  message: string,
-  history: readonly ConversationMessage[],
-  reason: InterpretationReason,
-  interpret: WorkflowInterpreter,
-  log: EventLogger,
-  llm?: LlmCallContext,
-): Promise<InterpretationOutcome> {
-  const start = performance.now();
-  try {
-    const interpretation = await interpret(
-      message,
-      toWorkflowContext(workflow, history),
-      llm,
-    );
-    log.info("workflow.interpretation", {
-      reason,
-      kind: interpretation.kind,
-      faqId: interpretation.kind === "FAQ" ? interpretation.faqId : null,
-      historyMessages: history.length,
-      latencyMs: elapsedMs(start),
-      operationId: workflow.operationId,
-    });
-    return { interpretation, unavailable: false };
-  } catch (error) {
-    const category = llmErrorCategory(error);
-    if (category === null || !isDegradable(category)) throw error;
-    log.info("workflow.interpretation_unavailable", {
-      reason,
-      category,
-      latencyMs: elapsedMs(start),
-      historyMessages: history.length,
-      operationId: workflow.operationId,
-    });
-    return { interpretation: { kind: "UNCLEAR" }, unavailable: true };
-  }
-}
-
-/** Ends the workflow without any side effect. */
-function cancel(
-  workflow: ChangeAbschlagWorkflow,
-  trigger: "phrase" | "interpreted",
-  log: EventLogger,
-): ChatTurn {
-  log.info("workflow.completed", {
-    outcome: "cancelled",
-    trigger,
-    operationId: workflow.operationId,
-  });
-  return {
-    response: {
-      type: "workflow_cancelled",
-      reply: WORKFLOW_MESSAGES.cancelled,
-    },
-    state: IDLE,
-  };
-}
-
-/** Answers a side question; the workflow is returned unchanged. */
-function interruption(
-  workflow: ChangeAbschlagWorkflow,
-  kind: "faq" | "unsupported" | "general" | "mixed_intent",
-  log: EventLogger,
-  response: ChatResponse,
-): ChatTurn {
-  log.info("workflow.interrupted", {
-    kind,
-    awaiting: nextSlot(workflow),
-    operationId: workflow.operationId,
-  });
-  return { response, state: active(workflow) };
 }
 
 async function processMessage(

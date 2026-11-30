@@ -55,9 +55,11 @@ const noteDefinition: WorkflowDefinition<NoteWorkflow, NoteCandidates, NoteParse
     toCandidates: (raw) => (typeof raw.text === "string" ? { text: raw.text } : {}),
   },
   create: ({ operationId }) => ({ type: "NOTE", operationId, executionOnHold: false, text: null }),
-  parse: (_workflow, message) => ({ found: message.trim() || null }),
+  parse: (_workflow, message, _phase) => ({ found: message.trim() || null }),
   interpretationReason: (parsed) => (parsed.found === null ? "no_values" : null),
   hasExplicitValues: (parsed) => parsed.found !== null,
+  hasCandidates: (parsed) => parsed.found !== null,
+  awaiting: () => null,
   advance: async (_workflow, turn) =>
     ({
       response: { type: "fallback", reply: turn.parsed.found ?? "" },
@@ -80,10 +82,11 @@ describe("workflow contracts", () => {
     assert.deepEqual(Object.keys(note).sort(), ["executionOnHold", "operationId", "text", "type"]);
     assert.deepEqual(noteDefinition.secrets(note), []);
     assert.deepEqual(noteDefinition.logFields(note), { workflowType: "NOTE", operationId: "op-1" });
-    assert.equal(noteDefinition.interpretationReason(noteDefinition.parse(note, "  "), "  "), "no_values");
+    assert.equal(noteDefinition.interpretationReason(noteDefinition.parse(note, "  ", "continue"), "  "), "no_values");
     const turn = await noteDefinition.advance(
       note,
       {
+        message: "x",
         parsed: { found: "x" },
         interpreted: null,
         routerHint: null,
@@ -98,7 +101,7 @@ describe("workflow contracts", () => {
   });
 
   it("builds workflow-specific interpreter candidates from raw model values", () => {
-    const { toCandidates, fields } = noteDefinition.interpreter;
+    const { toCandidates, fields } = noteDefinition.interpreter ?? assert.fail("missing interpreter spec");
     assert.deepEqual(fields, { text: "string" });
     assert.deepEqual(toCandidates({ text: "Hallo", other: 5 }), { text: "Hallo" });
     assert.deepEqual(toCandidates({ text: null }), {});

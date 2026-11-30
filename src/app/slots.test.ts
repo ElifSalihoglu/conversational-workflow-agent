@@ -3,8 +3,6 @@ import { describe, it } from "node:test";
 import {
   extractSlots,
   isCancelRequest,
-  isValidKundennummer,
-  isValidPlz,
   numbersInText,
 } from "./slots";
 
@@ -158,18 +156,6 @@ describe("extractSlots: amount correction and repair cues", () => {
 describe("numbersInText", () => {
   it("finds every number, keeping the sign", () => {
     assert.deepEqual(numbersInText("Kunde 48213, auf 90,50 Euro, nicht -5"), [48213, 90.5, -5]);
-  });
-});
-
-describe("slot validators", () => {
-  it("validates Kundennummer and PLZ formats", () => {
-    assert.ok(isValidKundennummer("48213"));
-    assert.ok(isValidKundennummer("048213"));
-    assert.ok(!isValidKundennummer("12"));
-    assert.ok(!isValidKundennummer("10.001"));
-    assert.ok(isValidPlz("50667"));
-    assert.ok(!isValidPlz("2009"));
-    assert.ok(!isValidPlz("506670"));
   });
 });
 

@@ -1,11 +1,4 @@
 import type { WorkflowSlot } from "../contract/chatApi";
-import {
-  digitGroupsInText,
-  isQuestionShaped,
-  isValidKundennummer,
-  isValidPlz,
-  namesCredential,
-} from "../app/slots";
 import { authenticateCustomer } from "../data/customers";
 import type { Customer } from "../domain/customer";
 import type { EventLogger } from "../observability/logger";
@@ -34,6 +27,31 @@ export type CredentialCandidates = {
   kundennummer?: string;
   plz?: string;
 };
+
+/** Kundennummer: digits only, 3–12 characters (leading zeros kept). */
+export function isValidKundennummer(value: string): boolean {
+  return /^\d{3,12}$/.test(value);
+}
+
+/** German postal code: exactly five digits. */
+export function isValidPlz(value: string): boolean {
+  return /^\d{5}$/.test(value);
+}
+
+/**
+ * How a customer labels a credential in a message ("Kundennummer ist doch 48213").
+ * Each pattern captures the value in group 1; the `d` flag provides its position.
+ * Filler words between label and value are allowed.
+ */
+export const CREDENTIAL_LABELS: readonly { readonly slot: CredentialSlot; readonly pattern: RegExp }[] = [
+  { slot: "kundennummer", pattern: /\bkunde(?:nnummer|nnr)?\.?(?:\s*(?:ist|lautet|doch|eigentlich|aber|:|-))*\s*(\d+)/dgi },
+  { slot: "plz", pattern: /\b(?:plz|postleitzahl)\.?(?:\s*(?:ist|lautet|doch|eigentlich|aber|:|-))*\s*(\d+)/dgi },
+];
+
+/** Whether a labelled credential of this kind (Kundennummer/PLZ) is named in the message. */
+export function namesCredential(text: string, slot: CredentialSlot): boolean {
+  return CREDENTIAL_LABELS.some((label) => label.slot === slot && new RegExp(label.pattern.source, "i").test(text));
+}
 
 export const initialCredentials = (): CredentialState => ({
   status: "collecting",
@@ -81,12 +99,14 @@ export function collectInterpretedCredentials(
     readonly parsed: CredentialCandidates;
     readonly missing: readonly WorkflowSlot[];
     readonly aboutWorkflow: boolean;
+    /** The message is a question or request for an explanation; only a label can tie a value to a credential then. */
+    readonly questionShaped: boolean;
   },
   log: EventLogger,
 ): CredentialCandidates {
-  const { message, interpreted, parsed, missing, aboutWorkflow } = input;
+  const { message, interpreted, parsed, missing, aboutWorkflow, questionShaped } = input;
   const accepted: CredentialCandidates = {};
-  const digitGroups = digitGroupsInText(message);
+  const digitGroups: string[] = message.match(/\d+/g) ?? [];
   const discard = (slot: CredentialSlot, reason: string) =>
     log.info("workflow.candidate_discarded", { slot, source: "llm", reason });
 
@@ -98,7 +118,7 @@ export function collectInterpretedCredentials(
     // Named by a label, or a statement (not a question) that answers the awaited slot or is about the change.
     else if (
       !namesCredential(message, slot) &&
-      (isQuestionShaped(message) || !(slot === missing[0] || aboutWorkflow))
+      (questionShaped || !(slot === missing[0] || aboutWorkflow))
     ) {
       discard(slot, "not_about_credential");
     } else accepted[slot] = value;

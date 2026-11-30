@@ -1,10 +1,11 @@
 import type { WorkflowSlot } from "../contract/chatApi";
 import { isValidAbschlagAmount } from "../domain/abschlag";
+import { CREDENTIAL_LABELS } from "../workflow/credentials";
 
 /*
  * Deterministic, state-aware slot extraction. It returns untrusted
- * candidates; validation happens separately (isValidAbschlagAmount,
- * isValidKundennummer, isValidPlz) before anything enters the state.
+ * candidates; validation happens separately (isValidAbschlagAmount, and the
+ * credential validators in workflow/credentials.ts) before anything enters the state.
  */
 
 export type SlotCandidates = {
@@ -48,18 +49,11 @@ export function numbersInText(text: string): number[] {
   return [...text.matchAll(NUMBER_PATTERN)].map(([token]) => toNumber(token));
 }
 
-/** All digit groups written in the text, as strings (leading zeros kept). */
-export function digitGroupsInText(text: string): string[] {
-  return text.match(/\d+/g) ?? [];
-}
-
 type Label = { readonly slot: WorkflowSlot; readonly pattern: RegExp };
 
 // Each pattern captures the value in group 1; the `d` flag provides its position.
 const LABELS: readonly Label[] = [
-  // Filler words between label and value are allowed ("Kundennummer ist doch 48213").
-  { slot: "kundennummer", pattern: /\bkunde(?:nnummer|nnr)?\.?(?:\s*(?:ist|lautet|doch|eigentlich|aber|:|-))*\s*(\d+)/dgi },
-  { slot: "plz", pattern: /\b(?:plz|postleitzahl)\.?(?:\s*(?:ist|lautet|doch|eigentlich|aber|:|-))*\s*(\d+)/dgi },
+  ...CREDENTIAL_LABELS,
   { slot: "amount", pattern: /(-?\d+(?:[.,]\d+)?)\s*(?:€|euro\b|eur\b)/dgi },
   { slot: "amount", pattern: /\bauf\s+(-?\d+(?:[.,]\d+)?)/dgi },
 ];
@@ -181,16 +175,6 @@ export function extractSlots(
   return { candidates, ambiguous, relativeAmount, reclassifiedAs, guessedSlot };
 }
 
-/** Kundennummer: digits only, 3–12 characters (leading zeros kept). */
-export function isValidKundennummer(value: string): boolean {
-  return /^\d{3,12}$/.test(value);
-}
-
-/** German postal code: exactly five digits. */
-export function isValidPlz(value: string): boolean {
-  return /^\d{5}$/.test(value);
-}
-
 // Whole message only; anything longer ("Ach egal, doch 95 Euro") is not a cancellation.
 const CANCEL_PATTERN = /^\s*(?:bitte\s+)?(?:abbrechen|abbruch|stopp?|cancel|vergiss es|vergessen sie es)(?:\s+bitte)?\s*[.!]?\s*$/i;
 
@@ -256,7 +240,6 @@ const AMOUNT_FILLERS = new Set([
   "nehme", "nehmen", "passt", "wäre", "sind", "ist", "es", "nicht", "oder", "sondern", "statt", "anstatt",
 ]);
 
-const CREDENTIAL_LABELS = LABELS.filter((label) => label.slot !== "amount");
 // Possessives and copulas around a labelled credential ("meine Kundennummer ist 48213").
 const CREDENTIAL_FILLERS = ["mein", "meine", "meiner", "meinen", "die", "der", "das", "lautet"];
 
@@ -300,9 +283,4 @@ export function isUnambiguousSlotInput(text: string, extraction: SlotExtraction)
   if (VALUE_ONLY.test(text)) return true;
   if (isQuestionShaped(text)) return false;
   return extraction.candidates.amount === undefined || amountHasChangeEvidence(text);
-}
-
-/** Whether a labelled credential of this kind (Kundennummer/PLZ) is named in the message. */
-export function namesCredential(text: string, slot: "kundennummer" | "plz"): boolean {
-  return CREDENTIAL_LABELS.some((label) => label.slot === slot && new RegExp(label.pattern.source, "i").test(text));
 }

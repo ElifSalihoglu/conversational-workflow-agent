@@ -9,10 +9,11 @@ import {
   createInMemoryAbschlagService,
   type AbschlagService,
 } from "../app/abschlagService";
+import { abschlagWorkflow } from "../app/abschlagWorkflow";
 import { handleChatMessage } from "../app/chat";
 import type { ChatApiResponse } from "../contract/chatApi";
 import { appendExchange } from "../conversation/history";
-import { IDLE, missingSlots, type ConversationState } from "../conversation/state";
+import { IDLE, type ConversationState } from "../conversation/state";
 import {
   createInMemoryConversationStore,
   type ConversationRecord,
@@ -124,14 +125,7 @@ type ResolvedDependencies = {
 /** Non-sensitive workflow fields for logs: type, missing slot names, operationId. */
 function workflowFields(state: ConversationState): LogFields {
   if (state.status === "idle") return { conversationStatus: "idle" };
-  const { workflow } = state;
-  return {
-    conversationStatus: "active",
-    workflowType: workflow.type,
-    missing: missingSlots(workflow).join(",") || null,
-    authenticated: workflow.credentials.status === "authenticated",
-    operationId: workflow.operationId,
-  };
+  return { conversationStatus: "active", ...abschlagWorkflow.logFields(state.workflow) };
 }
 
 /**

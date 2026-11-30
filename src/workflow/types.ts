@@ -7,7 +7,7 @@ import type { WorkflowInterpreter } from "../llm/workflowInterpreter";
 import type { EventLogger, LogFields } from "../observability/logger";
 
 /*
- * Contracts shared by all workflows. Types only: no runtime code.
+ * Contracts shared by all workflows. Types only, plus the idle state constant.
  *
  * Layering: this file is the only place in `src/workflow/` that names a
  * concrete workflow state, and only as a type (see WorkflowStates). The
@@ -81,6 +81,9 @@ export type AnyAuthenticatedWorkflow = Extract<AnyWorkflow, AuthenticatedBase<st
 export type ConversationState =
   | { readonly status: "idle" }
   | { readonly status: "active"; readonly workflow: AnyWorkflow };
+
+/** No workflow active. One shared instance, so callers can compare by identity. */
+export const IDLE: ConversationState = { status: "idle" };
 
 /** Result of one chat turn: the reply and the next state. Saving both is the caller's job. */
 export type ChatTurn = {
@@ -161,6 +164,7 @@ export type WorkflowStart = {
  * and the flags that keep an unresolved turn from authenticating or executing.
  */
 export type WorkflowTurn<Candidates, Parsed> = {
+  readonly message: string;
   readonly parsed: Parsed;
   /** Values proposed by the interpreter; null when it was not consulted. */
   readonly interpreted: Candidates | null;
@@ -188,15 +192,23 @@ export interface WorkflowDefinition<
   readonly type: W["type"];
   /** How the entry router recognises this workflow. */
   readonly routing: { readonly intent: string; readonly description: string };
-  readonly interpreter: InterpreterSpec<Candidates>;
+  /** Workflow-specific interpreter prompt and fields; omitted while the interpreter uses its built-in prompt. */
+  readonly interpreter?: InterpreterSpec<Candidates>;
 
   create(input: WorkflowStart): W;
-  /** Deterministic extraction of slot values from one message. */
-  parse(workflow: W, message: string): Parsed;
+  /**
+   * Deterministic extraction of slot values from one message. `phase` is "start" for the
+   * message the router sent here (already interpreted by the router) and "continue" afterwards.
+   */
+  parse(workflow: W, message: string, phase: "start" | "continue"): Parsed;
   /** Why the parser result is not enough on its own; null when it is. */
   interpretationReason(parsed: Parsed, message: string): InterpretationReason | null;
   /** Explicit values (labelled, not merely guessed from the awaited slot) were found. */
   hasExplicitValues(parsed: Parsed): boolean;
+  /** The parser kept at least one value after the workflow's own filtering. */
+  hasCandidates(parsed: Parsed): boolean;
+  /** The slot asked for next; null when everything is collected. */
+  awaiting(workflow: W): WorkflowSlot | null;
   /** Merges values, authenticates if the workflow does, executes if allowed, and writes the reply. */
   advance(
     workflow: W,

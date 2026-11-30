@@ -6,6 +6,8 @@ import {
   authenticateStep,
   credentialSecrets,
   initialCredentials,
+  isValidKundennummer,
+  isValidPlz,
   mergeCredentials,
   missingCredentialSlots,
   reclassifyCredentials,
@@ -70,6 +72,16 @@ describe("authenticateStep", () => {
 });
 
 describe("credential state helpers", () => {
+  it("validates Kundennummer and PLZ formats", () => {
+    assert.ok(isValidKundennummer("48213"));
+    assert.ok(isValidKundennummer("048213"));
+    assert.ok(!isValidKundennummer("12"));
+    assert.ok(!isValidKundennummer("10.001"));
+    assert.ok(isValidPlz("50667"));
+    assert.ok(!isValidPlz("2009"));
+    assert.ok(!isValidPlz("506670"));
+  });
+
   it("lists missing slots in asking order and the values held", () => {
     assert.deepEqual(missingCredentialSlots(initialCredentials()), ["kundennummer", "plz"]);
     assert.deepEqual(missingCredentialSlots(collecting("48213", null)), ["plz"]);
