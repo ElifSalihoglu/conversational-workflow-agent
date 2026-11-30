@@ -8,12 +8,10 @@ import type { WorkflowInterpreter } from "../llm/workflowInterpreter";
 import { createTurnContext } from "../llm/reliability";
 import { elapsedMs, noopLogger, type EventLogger } from "../observability/logger";
 import type { AbschlagService } from "./abschlagService";
-import {
-  continueChangeAbschlag,
-  remindChangeAbschlag,
-  startChangeAbschlag,
-  type ChatTurn,
-} from "./abschlagWorkflow";
+import type { ChatTurn } from "./abschlagWorkflow";
+import { handlerFor, handlerForIntent, type WorkflowRegistry } from "../workflow/registry";
+import type { WorkflowRuntime } from "../workflow/types";
+import { createWorkflowRegistry } from "./workflows";
 import {
   SMALL_TALK_REPLIES,
   SMALL_TALK_WORKFLOW_ACKNOWLEDGEMENTS,
@@ -36,6 +34,8 @@ export const FAQ_FALLBACK_MESSAGE = `${WORKFLOW_MESSAGES.notInFaq} Ich kann Frag
 export type ChatDependencies = {
   readonly route: Router;
   readonly abschlag: AbschlagService;
+  /** Workflow handlers; by default built from the services above. When given, it supplies the services. */
+  readonly workflows?: WorkflowRegistry;
   /** Optional context-aware interpreter for workflow messages the parser cannot resolve. */
   readonly interpret?: WorkflowInterpreter;
   /** Optional general conversation generator; without it general questions get the fixed fallback. */
@@ -73,6 +73,7 @@ export async function handleChatMessage(
   {
     route,
     abschlag,
+    workflows = createWorkflowRegistry({ abschlag }),
     interpret,
     converse,
     newOperationId = randomUUID,
@@ -83,8 +84,7 @@ export async function handleChatMessage(
 ): Promise<ChatTurn> {
   // One logger and one time budget for every LLM call of this turn (router, then interpreter).
   const llm = createTurnContext(log);
-  const workflowDeps = {
-    abschlag,
+  const runtime: WorkflowRuntime = {
     log,
     llm,
     chatContext,
@@ -97,9 +97,12 @@ export async function handleChatMessage(
   if (state.status === "active") {
     if (smallTalk !== null) {
       log.info("conversation.small_talk", { category: smallTalk, workflowActive: true });
-      return remindChangeAbschlag(state.workflow, SMALL_TALK_WORKFLOW_ACKNOWLEDGEMENTS[smallTalk]);
+      return handlerFor(workflows, state.workflow).remind(
+        state.workflow,
+        SMALL_TALK_WORKFLOW_ACKNOWLEDGEMENTS[smallTalk],
+      );
     }
-    return continueChangeAbschlag(state.workflow, message, workflowDeps, history);
+    return handlerFor(workflows, state.workflow).continue(state.workflow, message, runtime, history);
   }
 
   if (smallTalk !== null) {
@@ -112,10 +115,11 @@ export async function handleChatMessage(
 
   const start = performance.now();
   const decision = await route(message, llm, history);
+  const workflowHandler = handlerForIntent(workflows, decision.intent);
   log.info("conversation.route", {
     intent: decision.intent,
     faqId: decision.intent === "FAQ" ? decision.faqId : null,
-    amountProposed: decision.intent === "CHANGE_ABSCHLAG" && decision.requestedAmount !== null,
+    amountProposed: workflowHandler !== undefined && workflowHandler.routerHint(decision) !== null,
     latencyMs: elapsedMs(start),
   });
 
@@ -125,8 +129,6 @@ export async function handleChatMessage(
         response: { type: "faq", reply: getFaqAnswer(decision.faqId), faqId: decision.faqId },
         state: IDLE,
       };
-    case "CHANGE_ABSCHLAG":
-      return startChangeAbschlag(decision.requestedAmount, message, newOperationId(), workflowDeps, history);
     case "GENERAL": {
       // A general question that also carries a change request or credentials is ambiguous: clarified, not answered.
       if (hasTransactionalSignal(message)) {
@@ -150,5 +152,17 @@ export async function handleChatMessage(
       return { response: { type: "clarification", reply: WORKFLOW_MESSAGES.unclear }, state: IDLE };
     case "UNSUPPORTED":
       return { response: { type: "fallback", reply: FAQ_FALLBACK_MESSAGE }, state: IDLE };
+    default: {
+      // Any other routed intent starts the workflow registered for it. An intent without a handler fails closed.
+      if (workflowHandler === undefined) {
+        log.info("conversation.route_unregistered", { intent: decision.intent });
+        return { response: { type: "fallback", reply: FAQ_FALLBACK_MESSAGE }, state: IDLE };
+      }
+      return workflowHandler.start(
+        { operationId: newOperationId(), message, routerHint: workflowHandler.routerHint(decision) },
+        runtime,
+        history,
+      );
+    }
   }
 }

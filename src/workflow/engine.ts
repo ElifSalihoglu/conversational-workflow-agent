@@ -1,4 +1,3 @@
-import { isCancelRequest, executionCue } from "../app/slots";
 import { isResumeCue } from "../app/conversationGuard";
 import { answerGeneral } from "../app/generalConversation";
 import { WORKFLOW_MESSAGES } from "../app/workflowMessages";
@@ -16,6 +15,7 @@ import {
   type WorkflowDeps,
   type WorkflowStart,
 } from "./types";
+import { executionCue, isCancelRequest } from "./cues";
 
 /*
  * The conversation protocol shared by all workflows: starting, cancelling,
@@ -38,6 +38,8 @@ type Definition<W extends AnyWorkflow, Parsed, Services extends object> = Workfl
   Parsed,
   Services
 >;
+
+export type { Definition as EngineDefinition };
 
 const active = <W extends AnyWorkflow>(workflow: W): ChatTurn["state"] => ({ status: "active", workflow });
 

@@ -15,7 +15,7 @@ import type { LogFields } from "../observability/logger";
 import { createInMemoryAbschlagService, type AbschlagService } from "./abschlagService";
 import { WORKFLOW_MESSAGES } from "./workflowMessages";
 import { handleChatMessage, type ChatDependencies, type ChatTurn } from "./chat";
-import { executionCue } from "./slots";
+import { executionCue } from "../workflow/cues";
 
 const START_90 = "Ich möchte meinen Abschlag auf 90 Euro ändern.";
 const changeTo = (requestedAmount: number | null): RouteDecision => ({ intent: "CHANGE_ABSCHLAG", requestedAmount });

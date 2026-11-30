@@ -12,6 +12,7 @@ import type { Customer } from "../domain/customer";
 import type { WorkflowContext } from "../llm/workflowInterpreter";
 import type { EventLogger } from "../observability/logger";
 import { authenticateStep, initialCredentials, MAX_AUTH_ATTEMPTS } from "../workflow/credentials";
+import { executionCue } from "../workflow/cues";
 import { continueWorkflow, remindWorkflow, startWorkflow } from "../workflow/engine";
 import type { ChatTurn, InterpretationReason, WorkflowDefinition, WorkflowDeps } from "../workflow/types";
 import { executeAuthenticatedAbschlagChange } from "./abschlagChange";
@@ -19,7 +20,6 @@ import type { AbschlagService } from "./abschlagService";
 import { collectCandidates, mergeCandidates, reclassifyCredential, type TurnInput } from "./slotCollection";
 import {
   amountHasChangeEvidence,
-  executionCue,
   extractSlots,
   isUnambiguousSlotInput,
   rejectedAmounts,
@@ -117,6 +117,7 @@ export const abschlagWorkflow: WorkflowDefinition<
     intent: "CHANGE_ABSCHLAG",
     description: "The customer wants to change (set, raise, lower) their monthly Abschlag.",
   },
+  routerHint: (decision) => (decision.intent === "CHANGE_ABSCHLAG" ? decision.requestedAmount : null),
   create: ({ operationId, message }) => ({
     type: "CHANGE_ABSCHLAG",
     requestedAmount: null,

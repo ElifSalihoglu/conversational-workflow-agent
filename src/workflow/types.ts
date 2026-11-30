@@ -3,6 +3,7 @@ import type { ChangeAbschlagWorkflow } from "../conversation/state";
 import type { ConversationMessage } from "../conversation/history";
 import type { ConversationGenerator } from "../llm/conversation";
 import type { LlmCallContext } from "../llm/reliability";
+import type { RouteDecision } from "../llm/router";
 import type { WorkflowInterpreter } from "../llm/workflowInterpreter";
 import type { EventLogger, LogFields } from "../observability/logger";
 
@@ -195,6 +196,8 @@ export interface WorkflowDefinition<
   /** Workflow-specific interpreter prompt and fields; omitted while the interpreter uses its built-in prompt. */
   readonly interpreter?: InterpreterSpec<Candidates>;
 
+  /** The untrusted numeric value the router proposed for this workflow; omitted if it proposes none. */
+  routerHint?(decision: RouteDecision): number | null;
   create(input: WorkflowStart): W;
   /**
    * Deterministic extraction of slot values from one message. `phase` is "start" for the

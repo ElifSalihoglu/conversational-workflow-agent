@@ -9,9 +9,10 @@ import {
   createInMemoryAbschlagService,
   type AbschlagService,
 } from "../app/abschlagService";
-import { abschlagWorkflow } from "../app/abschlagWorkflow";
 import { handleChatMessage } from "../app/chat";
+import { createWorkflowRegistry } from "../app/workflows";
 import type { ChatApiResponse } from "../contract/chatApi";
+import { handlerFor, type WorkflowRegistry } from "../workflow/registry";
 import { appendExchange } from "../conversation/history";
 import { IDLE, type ConversationState } from "../conversation/state";
 import {
@@ -116,6 +117,7 @@ export type ChatServerDependencies = {
 type ResolvedDependencies = {
   readonly route: Router;
   readonly abschlag: AbschlagService;
+  readonly workflows: WorkflowRegistry;
   readonly interpret: WorkflowInterpreter | null;
   readonly converse: ConversationGenerator | null;
   readonly store: ConversationStore;
@@ -123,9 +125,9 @@ type ResolvedDependencies = {
 };
 
 /** Non-sensitive workflow fields for logs: type, missing slot names, operationId. */
-function workflowFields(state: ConversationState): LogFields {
+function workflowFields(state: ConversationState, workflows: WorkflowRegistry): LogFields {
   if (state.status === "idle") return { conversationStatus: "idle" };
-  return { conversationStatus: "active", ...abschlagWorkflow.logFields(state.workflow) };
+  return { conversationStatus: "active", ...handlerFor(workflows, state.workflow).logFields(state.workflow) };
 }
 
 /**
@@ -149,7 +151,7 @@ async function loadConversation(
 async function handleChat(
   req: IncomingMessage,
   res: ServerResponse,
-  { route, abschlag, interpret, converse, store, newOperationId }: ResolvedDependencies,
+  { route, abschlag, workflows, interpret, converse, store, newOperationId }: ResolvedDependencies,
 ): Promise<void> {
   const requestId = randomUUID();
   let log: EventLogger = createRequestLogger(requestId);
@@ -179,7 +181,7 @@ async function handleChat(
     log.info("chat.request", {
       messageLength: request.message.length,
       newConversation: isNew,
-      ...workflowFields(state),
+      ...workflowFields(state, workflows),
     });
     const turn = await handleChatMessage(
       request.message,
@@ -187,6 +189,7 @@ async function handleChat(
       {
         route,
         abschlag,
+        workflows,
         newOperationId,
         log,
         ...(interpret === null ? {} : { interpret }),
@@ -206,7 +209,7 @@ async function handleChat(
     log.info("chat.response", {
       type: turn.response.type,
       durationMs: elapsedMs(start),
-      ...workflowFields(turn.state),
+      ...workflowFields(turn.state, workflows),
     });
     // Checked against the shared contract, so the body cannot drift from what the frontend parses.
     const body = {
@@ -232,9 +235,11 @@ async function handleChat(
  * in `frontend/`, which reaches this API through the Vite `/api` proxy.
  */
 export function createChatServer(dependencies: ChatServerDependencies = {}): Server {
+  const abschlag = dependencies.abschlag ?? createInMemoryAbschlagService();
   const resolved: ResolvedDependencies = {
     route: dependencies.route ?? ((message, call, history) => routeMessage(message, undefined, call, history)),
-    abschlag: dependencies.abschlag ?? createInMemoryAbschlagService(),
+    abschlag,
+    workflows: createWorkflowRegistry({ abschlag }),
     interpret:
       dependencies.interpret === undefined
         ? (message, context, call) => interpretWorkflowTurn(message, context, undefined, call)

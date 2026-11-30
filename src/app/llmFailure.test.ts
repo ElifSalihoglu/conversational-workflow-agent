@@ -21,7 +21,7 @@ import { WorkflowInterpreterError, type WorkflowInterpretation, type WorkflowInt
 import type { LogFields } from "../observability/logger";
 import { createInMemoryAbschlagService } from "./abschlagService";
 import { handleChatMessage, type ChatTurn } from "./chat";
-import { executionCue } from "./slots";
+import { executionCue } from "../workflow/cues";
 import { WORKFLOW_MESSAGES } from "./workflowMessages";
 
 const START_90 = "Ich möchte meinen Abschlag auf 90 Euro ändern.";
