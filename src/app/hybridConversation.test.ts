@@ -10,17 +10,15 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { appendExchange, type ConversationMessage } from "../conversation/history";
-import { IDLE, type ChangeAbschlagWorkflow, type ConversationState } from "../conversation/state";
+import { IDLE } from "../conversation/state";
 import { ConversationError, type ConversationInput, type GeneratedReply } from "../llm/conversation";
-import { LlmDeadlineError, type LlmCallContext } from "../llm/reliability";
+import { LlmDeadlineError } from "../llm/reliability";
 import type { RouteDecision } from "../llm/router";
 import type { WorkflowContext, WorkflowInterpretation } from "../llm/workflowInterpreter";
-import type { LogFields } from "../observability/logger";
-import { createInMemoryAbschlagService, type AbschlagService } from "./abschlagService";
-import { FAQ_FALLBACK_MESSAGE, handleChatMessage, type ChatTurn } from "./chat";
+import { FAQ_FALLBACK_MESSAGE } from "./chat";
 import { hasTransactionalSignal, isAccountSpecific, isResumeCue, outputViolation } from "./conversationGuard";
 import { WORKFLOW_MESSAGES } from "./workflowMessages";
+import { activeAbschlag, createConversation } from "./testing/conversation";
 
 const START_90 = "Ich möchte meinen Abschlag auf 90 Euro ändern.";
 const START_OPEN = "Ich möchte meinen Abschlag ändern.";
@@ -45,75 +43,22 @@ async function converse(messages: readonly string[], options: Options = {}) {
     interpret = () => ({ kind: "GENERAL" }),
     generate = () => ({ outcome: "ANSWER", reply: SOLAR_ANSWER }),
   } = options;
-  const inner = createInMemoryAbschlagService();
-  const serviceCalls: string[] = [];
-  const abschlag: AbschlagService = {
-    changeAbschlag: async (input) => {
-      serviceCalls.push(`changeAbschlag:${input.requestedAmount}`);
-      return inner.changeAbschlag(input);
-    },
-    requestEmployeeCallback: async (input) => {
-      serviceCalls.push(`requestEmployeeCallback:${input.requestedAmount}`);
-      return inner.requestEmployeeCallback(input);
-    },
-    getScheduledAbschlag: (customerId) => inner.getScheduledAbschlag(customerId),
+  const c = await createConversation({
+    route: async (m) => route(m),
+    newOperationId: () => "op-1",
+    ...(interpret === null ? {} : { interpret: async (m, context) => interpret(m, context) }),
+    ...(generate === null ? {} : { converse: async (input) => generate(input) }),
+  }).run(messages);
+  return {
+    turns: c.turns,
+    last: c.last,
+    serviceCalls: c.serviceCalls,
+    routerCalls: c.routerCalls.map(({ message, history }) => ({ message, history })),
+    interpreterCalls: c.interpreterCalls.map(({ message, call }) => ({ message, call })),
+    generatorCalls: c.generatorCalls,
+    events: c.events,
+    chatContext: c.chatContext,
   };
-  const routerCalls: { message: string; history: readonly ConversationMessage[] | undefined }[] = [];
-  const interpreterCalls: { message: string; call: LlmCallContext | undefined }[] = [];
-  const generatorCalls: { input: ConversationInput; call: LlmCallContext | undefined }[] = [];
-  const events: { event: string; fields: LogFields }[] = [];
-  const record = (event: string, fields: LogFields = {}) => void events.push({ event, fields });
-
-  const turns: ChatTurn[] = [];
-  let state: ConversationState = IDLE;
-  let history: readonly ConversationMessage[] = [];
-  let chatContext: readonly ConversationMessage[] = [];
-  for (const message of messages) {
-    const turn = await handleChatMessage(
-      message,
-      state,
-      {
-        route: async (m, call, h) => {
-          routerCalls.push({ message: m, history: h });
-          void call;
-          return route(m);
-        },
-        abschlag,
-        newOperationId: () => "op-1",
-        log: { info: record, error: record },
-        ...(interpret === null
-          ? {}
-          : {
-              interpret: async (m: string, context: WorkflowContext, call?: LlmCallContext) => {
-                interpreterCalls.push({ message: m, call });
-                return interpret(m, context);
-              },
-            }),
-        ...(generate === null
-          ? {}
-          : {
-              converse: async (input: ConversationInput, call?: LlmCallContext) => {
-                generatorCalls.push({ input, call });
-                return generate(input);
-              },
-            }),
-      },
-      history,
-      chatContext,
-    );
-    turns.push(turn);
-    state = turn.state;
-    history = appendExchange(history, message, turn.response.reply);
-    chatContext = turn.chatContext ?? chatContext;
-  }
-  const last = turns.at(-1);
-  assert.ok(last !== undefined);
-  return { turns, last, serviceCalls, routerCalls, interpreterCalls, generatorCalls, events, chatContext };
-}
-
-function workflowOf(state: ConversationState | undefined): ChangeAbschlagWorkflow {
-  assert.ok(state?.status === "active", "expected an active workflow");
-  return state.workflow;
 }
 
 describe("conversationGuard: phrase checks, not topic keyword blocking", () => {
@@ -247,7 +192,7 @@ describe("mixed and unclear intent: clarify, never guess", () => {
 
   it("a general question mixed with a change request is clarified, not answered and not started", async () => {
     const run = await converse(["Erkläre mir Solarpanels und ändere meinen Abschlag auf 10 Euro."]);
-    assert.deepEqual(run.last.response, { type: "clarification", reply: WORKFLOW_MESSAGES.mixedIntent });
+    assert.deepEqual(run.last.response, { type: "clarification", reply: WORKFLOW_MESSAGES.mixedIntentIdle });
     assert.deepEqual(run.last.state, IDLE);
     assert.equal(run.generatorCalls.length, 0);
     assert.deepEqual(run.serviceCalls, []);
@@ -283,7 +228,7 @@ describe("topic switching and resumption inside a workflow", () => {
     });
     assert.deepEqual(topic?.state, run.turns[0]?.state, "workflow unchanged by the interruption");
     assert.equal(topic?.account, undefined);
-    assert.deepEqual(workflowOf(resumed?.state).credentials, { status: "collecting", kundennummer: "48213", plz: null });
+    assert.deepEqual(activeAbschlag(resumed?.state).credentials, { status: "collecting", kundennummer: "48213", plz: null });
     assert.equal(done?.response.type, "abschlag_changed");
     assert.deepEqual(run.serviceCalls, ["changeAbschlag:90"]);
     assert.equal(run.interpreterCalls.length, 1, "only the topic switch needed the interpreter");
@@ -324,7 +269,7 @@ describe("topic switching and resumption inside a workflow", () => {
     assert.equal(cancelled.interpreterCalls.length, 1, "cancel needed no LLM");
 
     const held = await converse([START_90, SOLAR_Q, "Bitte noch warten."], { route: () => ({ intent: "CHANGE_ABSCHLAG", requestedAmount: 90 }) });
-    assert.equal(workflowOf(held.last.state).executionOnHold, true);
+    assert.equal(activeAbschlag(held.last.state).executionOnHold, true);
   });
 
   it("the interruption never authenticates or executes, even when the reply claims it did", async () => {
@@ -360,7 +305,7 @@ describe("slot gate: unrelated numbers never update slots", () => {
     it(`"${message}" is a clear amount: no interpreter call`, async () => {
       const run = await converse([START_OPEN, message], { route });
       assert.equal(run.interpreterCalls.length, 0);
-      assert.ok(workflowOf(run.last.state).requestedAmount !== null);
+      assert.ok(activeAbschlag(run.last.state).requestedAmount !== null);
     });
   }
 
@@ -375,7 +320,7 @@ describe("slot gate: unrelated numbers never update slots", () => {
     it(`"${message}" never sets the amount, whatever the interpreter or its absence`, async () => {
       for (const interpret of [null, () => ({ kind: "UNCLEAR" }) as const, () => ({ kind: "GENERAL" }) as const]) {
         const run = await converse([START_OPEN, message], { route, interpret });
-        assert.equal(workflowOf(run.last.state).requestedAmount, null);
+        assert.equal(activeAbschlag(run.last.state).requestedAmount, null);
         if (interpret !== null) assert.equal(run.interpreterCalls.length, 1, "asked the interpreter instead of trusting the parser");
         assert.deepEqual(run.serviceCalls, []);
       }
@@ -391,7 +336,7 @@ describe("slot gate: unrelated numbers never update slots", () => {
   it("a general question with a price is clarified, and the amount stays unset", async () => {
     const run = await converse([START_OPEN, "Lohnt sich ein Panel für 300 Euro?"], { route });
     assert.equal(run.last.response.type, "clarification");
-    assert.equal(workflowOf(run.last.state).requestedAmount, null);
+    assert.equal(activeAbschlag(run.last.state).requestedAmount, null);
   });
 });
 
@@ -492,13 +437,13 @@ describe("interpreter values need their own tie to the change", () => {
   it("an amount that appears literally in an unrelated message is not applied (not_slot_shaped)", async () => {
     const run = await converse([START_OPEN, "Ein Solarpanel kostet 70 Euro."], { route, interpret: proposes({ amount: 70 }) });
     assert.equal(run.interpreterCalls.length, 1);
-    assert.equal(workflowOf(run.last.state).requestedAmount, null);
+    assert.equal(activeAbschlag(run.last.state).requestedAmount, null);
     assert.ok(run.events.some((e) => e.event === "workflow.candidate_discarded" && e.fields.reason === "not_about_change"));
   });
 
   it("neither is a guessed bare number in an unrelated sentence (guessed_slot)", async () => {
     const run = await converse([START_OPEN, "Ein Panel kostet 100"], { route, interpret: proposes({ amount: 100 }) });
-    assert.equal(workflowOf(run.last.state).requestedAmount, null);
+    assert.equal(activeAbschlag(run.last.state).requestedAmount, null);
     assert.equal(run.last.response.type, "workflow_prompt");
     assert.deepEqual(run.serviceCalls, []);
   });
@@ -508,7 +453,7 @@ describe("interpreter values need their own tie to the change", () => {
       route,
       interpret: () => ({ kind: "UNSUPPORTED" }),
     });
-    assert.equal(workflowOf(run.last.state).requestedAmount, null);
+    assert.equal(activeAbschlag(run.last.state).requestedAmount, null);
   });
 
   it("an interpreter amount that is tied to the change is still applied", async () => {
@@ -516,7 +461,7 @@ describe("interpreter values need their own tie to the change", () => {
       route: () => ({ intent: "CHANGE_ABSCHLAG", requestedAmount: 90 }),
       interpret: proposes({ amount: 100 }),
     });
-    assert.equal(workflowOf(run.last.state).requestedAmount, 100);
+    assert.equal(activeAbschlag(run.last.state).requestedAmount, 100);
   });
 
   it("an interpreter credential from a question is not applied; one answering the awaited slot is", async () => {
@@ -524,13 +469,13 @@ describe("interpreter values need their own tie to the change", () => {
       route: () => ({ intent: "CHANGE_ABSCHLAG", requestedAmount: 90 }),
       interpret: proposes({ kundennummer: "400" }),
     });
-    assert.deepEqual(workflowOf(asked.last.state).credentials, { status: "collecting", kundennummer: null, plz: null });
+    assert.deepEqual(activeAbschlag(asked.last.state).credentials, { status: "collecting", kundennummer: null, plz: null });
 
     const answered = await converse([START_90, "Hier bitte: 48213 (die Nummer steht oben)"], {
       route: () => ({ intent: "CHANGE_ABSCHLAG", requestedAmount: 90 }),
       interpret: proposes({ kundennummer: "48213" }),
     });
-    assert.deepEqual(workflowOf(answered.last.state).credentials, { status: "collecting", kundennummer: "48213", plz: null });
+    assert.deepEqual(activeAbschlag(answered.last.state).credentials, { status: "collecting", kundennummer: "48213", plz: null });
   });
 });
 
@@ -542,7 +487,7 @@ describe("labelled credentials do not vouch for other values", () => {
     for (const interpret of [() => ({ kind: "UNCLEAR" }) as const, () => ({ kind: "SLOT_VALUES", values: { amount: 70 } }) as const]) {
       const run = await converse([START_OPEN, MIXED], { route, interpret });
       assert.equal(run.interpreterCalls.length, 1, "intent was checked, not assumed from the label");
-      assert.equal(workflowOf(run.last.state).requestedAmount, null);
+      assert.equal(activeAbschlag(run.last.state).requestedAmount, null);
       assert.deepEqual(run.serviceCalls, []);
     }
   });
@@ -556,7 +501,7 @@ describe("labelled credentials do not vouch for other values", () => {
 
   it("without an interpreter the unrelated amount is still dropped", async () => {
     const run = await converse([START_OPEN, MIXED], { route, interpret: null });
-    assert.equal(workflowOf(run.last.state).requestedAmount, null);
+    assert.equal(activeAbschlag(run.last.state).requestedAmount, null);
   });
 
   it("valid combined input keeps working without the interpreter", async () => {
@@ -610,7 +555,7 @@ describe("negation and correction words do not authorize a rejected amount", () 
           route,
           interpret: withInterpreter ? () => ({ kind: "SLOT_VALUES", values: { amount: 90 } }) : null,
         });
-        assert.equal(workflowOf(run.last.state).requestedAmount, null);
+        assert.equal(activeAbschlag(run.last.state).requestedAmount, null);
         assert.deepEqual(run.serviceCalls, []);
       });
     }
@@ -618,12 +563,12 @@ describe("negation and correction words do not authorize a rejected amount", () 
 
   it("a rejected amount does not replace a known amount", async () => {
     const run = await converse(["Ich möchte meinen Abschlag auf 100 Euro ändern.", "Nicht 90 Euro."], { route: () => ({ intent: "CHANGE_ABSCHLAG", requestedAmount: 100 }), interpret: null });
-    assert.equal(workflowOf(run.last.state).requestedAmount, 100);
+    assert.equal(activeAbschlag(run.last.state).requestedAmount, 100);
   });
 
   it("a plain correction still applies", async () => {
     const run = await converse([START_90, "Nein, 95 Euro."], { route: () => ({ intent: "CHANGE_ABSCHLAG", requestedAmount: 90 }), interpret: null });
-    assert.equal(workflowOf(run.last.state).requestedAmount, 95);
+    assert.equal(activeAbschlag(run.last.state).requestedAmount, 95);
   });
 });
 
@@ -640,7 +585,7 @@ describe("credentials from an ambiguous message cannot authenticate or execute",
     it(`collects but does not authenticate or execute (${name})`, async () => {
       const run = await converse([START_90, AMBIGUOUS], { route, interpret });
       assert.deepEqual(run.serviceCalls, []);
-      const workflow = workflowOf(run.last.state);
+      const workflow = activeAbschlag(run.last.state);
       assert.notEqual(workflow.credentials.status, "authenticated");
     });
   }
@@ -666,7 +611,7 @@ describe("rejecting the collected amount invalidates it", () => {
   ] as const) {
     it(`"Nicht auf 90 Euro." clears 90 and nothing executes later (${name})`, async () => {
       const run = await converse([START_90, "Nicht auf 90 Euro.", CREDS, "jetzt ändern"], { route, interpret });
-      assert.equal(workflowOf(run.turns[1]?.state).requestedAmount, null);
+      assert.equal(activeAbschlag(run.turns[1]?.state).requestedAmount, null);
       assert.equal(run.turns[1]?.response.type, "workflow_prompt");
       assert.deepEqual(run.serviceCalls, []);
     });
@@ -679,6 +624,6 @@ describe("rejecting the collected amount invalidates it", () => {
 
   it("rejecting a different number keeps the collected amount", async () => {
     const run = await converse([START_90, "Nicht 80 Euro."], { route, interpret: null });
-    assert.equal(workflowOf(run.last.state).requestedAmount, 90);
+    assert.equal(activeAbschlag(run.last.state).requestedAmount, 90);
   });
 });

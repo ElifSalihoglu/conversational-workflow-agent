@@ -7,11 +7,9 @@ import type { Router } from "../llm/router";
 import type { WorkflowInterpreter } from "../llm/workflowInterpreter";
 import { createTurnContext } from "../llm/reliability";
 import { elapsedMs, noopLogger, type EventLogger } from "../observability/logger";
-import type { AbschlagService } from "./abschlagService";
-import type { ChatTurn } from "./abschlagWorkflow";
 import { handlerFor, handlerForIntent, type WorkflowRegistry } from "../workflow/registry";
-import type { WorkflowRuntime } from "../workflow/types";
-import { createWorkflowRegistry } from "./workflows";
+import type { ChatTurn, WorkflowRuntime } from "../workflow/types";
+import { createWorkflowRegistry, type WorkflowServices } from "./workflows";
 import {
   SMALL_TALK_REPLIES,
   SMALL_TALK_WORKFLOW_ACKNOWLEDGEMENTS,
@@ -22,19 +20,18 @@ import { answerGeneral } from "./generalConversation";
 import { WORKFLOW_MESSAGES } from "./workflowMessages";
 
 export type { AccountStatus, ChatResponse } from "../contract/chatApi";
-export type { ChatTurn } from "./abschlagWorkflow";
+export type { ChatTurn } from "../workflow/types";
 
 /**
  * Reply when no approved FAQ answer and no supported action applies. It says
  * that the FAQ has no answer (it never guesses) and names the supported
  * capabilities. Fixed text: the LLM never describes capabilities.
  */
-export const FAQ_FALLBACK_MESSAGE = `${WORKFLOW_MESSAGES.notInFaq} Ich kann Fragen zu Ihrem Abschlag beantworten und Ihnen helfen, Ihren Abschlag zu ändern.`;
+export const FAQ_FALLBACK_MESSAGE = `${WORKFLOW_MESSAGES.notInFaq} Ich kann Fragen zu Ihrem Abschlag beantworten, Ihnen helfen, Ihren Abschlag zu ändern, und einen Rückruf für Sie vereinbaren.`;
 
-export type ChatDependencies = {
+export type ChatDependencies = WorkflowServices & {
   readonly route: Router;
-  readonly abschlag: AbschlagService;
-  /** Workflow handlers; by default built from the services above. When given, it supplies the services. */
+  /** Workflow handlers; by default built from the workflow services. When given, it supplies them. */
   readonly workflows?: WorkflowRegistry;
   /** Optional context-aware interpreter for workflow messages the parser cannot resolve. */
   readonly interpret?: WorkflowInterpreter;
@@ -64,24 +61,18 @@ export type ChatDependencies = {
  * state and recording the exchange in the history is the caller's job.
  * Router and service errors are propagated to the caller. So are interpreter
  * errors, except failures that can go away or concern only one message: those
- * degrade the turn (see interpretTurn in abschlagWorkflow.ts). All LLM calls of
+ * degrade the turn (see interpretTurn in workflow/engine.ts). All LLM calls of
  * one turn share one time budget (`llm` below).
  */
 export async function handleChatMessage(
   message: string,
   state: ConversationState,
-  {
-    route,
-    abschlag,
-    workflows = createWorkflowRegistry({ abschlag }),
-    interpret,
-    converse,
-    newOperationId = randomUUID,
-    log = noopLogger,
-  }: ChatDependencies,
+  deps: ChatDependencies,
   history: readonly ConversationMessage[] = [],
   chatContext: readonly ConversationMessage[] = [],
 ): Promise<ChatTurn> {
+  const { route, interpret, converse, newOperationId = randomUUID, log = noopLogger } = deps;
+  const workflows = deps.workflows ?? createWorkflowRegistry(deps);
   // One logger and one time budget for every LLM call of this turn (router, then interpreter).
   const llm = createTurnContext(log);
   const runtime: WorkflowRuntime = {
@@ -132,7 +123,7 @@ export async function handleChatMessage(
     case "GENERAL": {
       // A general question that also carries a change request or credentials is ambiguous: clarified, not answered.
       if (hasTransactionalSignal(message)) {
-        return { response: { type: "clarification", reply: WORKFLOW_MESSAGES.mixedIntent }, state: IDLE };
+        return { response: { type: "clarification", reply: WORKFLOW_MESSAGES.mixedIntentIdle }, state: IDLE };
       }
       const general = await answerGeneral(message, {
         converse,

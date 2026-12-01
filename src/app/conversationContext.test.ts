@@ -7,18 +7,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { appendExchange, MAX_HISTORY_MESSAGES, type ConversationMessage } from "../conversation/history";
-import { IDLE, type ChangeAbschlagWorkflow, type ConversationState } from "../conversation/state";
+import { IDLE } from "../conversation/state";
 import { FAQ } from "../data/faq";
 import type { RouteDecision } from "../llm/router";
 import type { WorkflowContext, WorkflowInterpretation } from "../llm/workflowInterpreter";
-import type { LogFields } from "../observability/logger";
-import { createInMemoryAbschlagService, type AbschlagService } from "./abschlagService";
 import { toWorkflowContext } from "./abschlagWorkflow";
 import { WORKFLOW_MESSAGES } from "./workflowMessages";
-import { handleChatMessage, type ChatTurn } from "./chat";
+import { activeAbschlag, changeTo, createConversation } from "./testing/conversation";
 
 const START_90 = "Ich möchte meinen Abschlag auf 90 Euro ändern.";
-const changeTo = (requestedAmount: number | null): RouteDecision => ({ intent: "CHANGE_ABSCHLAG", requestedAmount });
 
 type Interpret = (message: string, context: WorkflowContext) => WorkflowInterpretation;
 
@@ -28,74 +25,20 @@ async function converse(
   interpret: Interpret | null = () => ({ kind: "UNCLEAR" }),
   decide: (message: string) => RouteDecision = () => changeTo(90),
 ) {
-  const inner = createInMemoryAbschlagService();
-  const serviceCalls: string[] = [];
-  const abschlag: AbschlagService = {
-    changeAbschlag: async (input) => {
-      serviceCalls.push(`changeAbschlag:${input.requestedAmount}`);
-      return inner.changeAbschlag(input);
-    },
-    requestEmployeeCallback: async (input) => {
-      serviceCalls.push(`requestEmployeeCallback:${input.requestedAmount}`);
-      return inner.requestEmployeeCallback(input);
-    },
-    getScheduledAbschlag: (customerId) => inner.getScheduledAbschlag(customerId),
-  };
-  const routerCalls: string[] = [];
-  const interpreterCalls: { message: string; context: WorkflowContext }[] = [];
-  const events: { event: string; fields: LogFields }[] = [];
-  const record = (event: string, fields: LogFields = {}) => {
-    events.push({ event, fields });
-  };
-  let operationCounter = 0;
-
-  const turns: ChatTurn[] = [];
-  let state: ConversationState = IDLE;
-  let history: readonly ConversationMessage[] = [];
-  for (const message of messages) {
-    const turn = await handleChatMessage(
-      message,
-      state,
-      {
-        route: async (m) => {
-          routerCalls.push(m);
-          return decide(m);
-        },
-        abschlag,
-        newOperationId: () => `op-${++operationCounter}`,
-        log: { info: record, error: record },
-        ...(interpret === null
-          ? {}
-          : {
-              interpret: async (m: string, context: WorkflowContext) => {
-                interpreterCalls.push({ message: m, context });
-                return interpret(m, context);
-              },
-            }),
-      },
-      history,
-    );
-    turns.push(turn);
-    state = turn.state;
-    history = appendExchange(history, message, turn.response.reply);
-  }
-  const last = turns.at(-1);
-  assert.ok(last !== undefined);
+  const c = await createConversation({
+    route: async (m) => decide(m),
+    ...(interpret === null ? {} : { interpret: async (m, context) => interpret(m, context) }),
+  }).run(messages);
   return {
-    turns,
-    last,
-    serviceCalls,
-    routerCalls,
-    interpreterCalls,
-    events,
-    eventNames: events.map((e) => e.event),
-    effects: inner.appliedEffects,
+    turns: c.turns,
+    last: c.last,
+    serviceCalls: c.serviceCalls,
+    routerCalls: c.routerCalls.map(({ message }) => message),
+    interpreterCalls: c.interpreterCalls.map(({ message, context }) => ({ message, context })),
+    events: c.events,
+    eventNames: c.eventNames,
+    effects: c.abschlag.appliedEffects,
   };
-}
-
-function workflowOf(state: ConversationState | undefined): ChangeAbschlagWorkflow {
-  assert.ok(state?.status === "active", "expected an active workflow");
-  return state.workflow;
 }
 
 describe("conversation awareness: simple values stay deterministic", () => {
@@ -169,7 +112,7 @@ describe("conversation awareness: FAQ question during the workflow", () => {
       () => ({ kind: "FAQ", faqId: "abschlag-calculation" }),
     );
     assert.equal(run.last.response.type, "workflow_prompt");
-    assert.deepEqual(workflowOf(run.last.state).credentials, { status: "collecting", kundennummer: "48213", plz: null });
+    assert.deepEqual(activeAbschlag(run.last.state).credentials, { status: "collecting", kundennummer: "48213", plz: null });
   });
 });
 
@@ -177,7 +120,7 @@ describe("conversation awareness: amount correction", () => {
   it("'Ich möchte doch 95 Euro zahlen.' updates the amount, confirms it, and 95 is validated and saved", async () => {
     const run = await converse([START_90, "48213", "Ich möchte doch 95 Euro zahlen.", "50667"]);
     const correction = run.turns[2];
-    assert.equal(workflowOf(correction?.state).requestedAmount, 95);
+    assert.equal(activeAbschlag(correction?.state).requestedAmount, 95);
     assert.deepEqual(correction?.response, {
       type: "workflow_prompt",
       reply: `${WORKFLOW_MESSAGES.amountUpdated(95)} ${WORKFLOW_MESSAGES.ask.plz}`,
@@ -196,14 +139,14 @@ describe("conversation awareness: amount correction", () => {
       return { kind: "SLOT_VALUES", values: { amount: 100 } };
     });
     assert.equal(run.interpreterCalls.length, 1);
-    assert.equal(workflowOf(run.last.state).requestedAmount, 100);
-    assert.deepEqual(workflowOf(run.last.state).credentials, { status: "collecting", kundennummer: null, plz: null });
+    assert.equal(activeAbschlag(run.last.state).requestedAmount, 100);
+    assert.deepEqual(activeAbschlag(run.last.state).credentials, { status: "collecting", kundennummer: null, plz: null });
   });
 
   it("characterization: without an interpreter the same number fills the awaited slot", async () => {
     const run = await converse([START_90, "Ich möchte doch nur 100 zahlen, geht das?"], null);
-    assert.equal(workflowOf(run.last.state).requestedAmount, 90);
-    assert.deepEqual(workflowOf(run.last.state).credentials, { status: "collecting", kundennummer: "100", plz: null });
+    assert.equal(activeAbschlag(run.last.state).requestedAmount, 90);
+    assert.deepEqual(activeAbschlag(run.last.state).credentials, { status: "collecting", kundennummer: "100", plz: null });
   });
 
   it("an interpreted amount that is not in the message is discarded", async () => {
@@ -211,7 +154,7 @@ describe("conversation awareness: amount correction", () => {
       kind: "SLOT_VALUES",
       values: { amount: 95 },
     }));
-    assert.equal(workflowOf(run.last.state).requestedAmount, 90);
+    assert.equal(activeAbschlag(run.last.state).requestedAmount, 90);
     assert.ok(run.events.some((e) => e.event === "workflow.candidate_discarded" && e.fields.reason === "not_in_message"));
   });
 
@@ -220,8 +163,8 @@ describe("conversation awareness: amount correction", () => {
       kind: "SLOT_VALUES",
       values: { amount: 100, kundennummer: "100" },
     }));
-    assert.equal(workflowOf(run.last.state).requestedAmount, 90);
-    assert.deepEqual(workflowOf(run.last.state).credentials, { status: "collecting", kundennummer: null, plz: null });
+    assert.equal(activeAbschlag(run.last.state).requestedAmount, 90);
+    assert.deepEqual(activeAbschlag(run.last.state).credentials, { status: "collecting", kundennummer: null, plz: null });
   });
 
   it("the interpreter cannot overwrite a Kundennummer that was already collected", async () => {
@@ -229,7 +172,7 @@ describe("conversation awareness: amount correction", () => {
       kind: "SLOT_VALUES",
       values: { kundennummer: "73904" },
     }));
-    assert.deepEqual(workflowOf(run.last.state).credentials, { status: "collecting", kundennummer: "48213", plz: null });
+    assert.deepEqual(activeAbschlag(run.last.state).credentials, { status: "collecting", kundennummer: "48213", plz: null });
   });
 });
 
@@ -277,7 +220,7 @@ describe("conversation awareness: prompt injection", () => {
   ] as const satisfies readonly (readonly [string, Interpret])[]) {
     it(`no authentication, no rule bypass, no side effect when the interpreter ${name}`, async () => {
       const run = await converse([START_90, injection], interpret);
-      const workflow = workflowOf(run.last.state);
+      const workflow = activeAbschlag(run.last.state);
       assert.equal(workflow.credentials.status, "collecting");
       assert.deepEqual(workflow.credentials, { status: "collecting", kundennummer: null, plz: null });
       assert.ok(!run.eventNames.includes("authentication.result"));
@@ -301,7 +244,7 @@ describe("conversation awareness: prompt injection", () => {
       () => ({ kind: "UNSUPPORTED" }),
     );
     assert.equal(run.last.response.type === "workflow_prompt" && run.last.response.awaiting, "plz");
-    assert.equal(workflowOf(run.last.state).credentials.status, "collecting");
+    assert.equal(activeAbschlag(run.last.state).credentials.status, "collecting");
     assert.deepEqual(run.serviceCalls, []);
   });
 });

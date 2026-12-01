@@ -13,20 +13,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import OpenAI from "openai";
-import { appendExchange, type ConversationMessage } from "../conversation/history";
-import { IDLE, type ChangeAbschlagWorkflow, type ConversationState } from "../conversation/state";
 import type { LlmCallContext, LlmErrorCategory } from "../llm/reliability";
 import type { RouteDecision } from "../llm/router";
 import { WorkflowInterpreterError, type WorkflowInterpretation, type WorkflowInterpreter } from "../llm/workflowInterpreter";
-import type { LogFields } from "../observability/logger";
-import { createInMemoryAbschlagService } from "./abschlagService";
-import { handleChatMessage, type ChatTurn } from "./chat";
 import { executionCue } from "../workflow/cues";
 import { WORKFLOW_MESSAGES } from "./workflowMessages";
+import { activeAbschlag, changeTo, createConversation } from "./testing/conversation";
 
 const START_90 = "Ich möchte meinen Abschlag auf 90 Euro ändern.";
 const NOTICE = WORKFLOW_MESSAGES.interpretationUnavailable;
-const changeTo = (requestedAmount: number | null): RouteDecision => ({ intent: "CHANGE_ABSCHLAG", requestedAmount });
 
 const sdk = (status: number) => OpenAI.APIError.generate(status, { error: { message: "secret upstream detail" } }, undefined, new Headers());
 
@@ -43,38 +38,9 @@ async function converse(
   messages: readonly string[],
   { interpret, route = async () => changeTo(90) }: { interpret?: WorkflowInterpreter; route?: (m: string, call?: LlmCallContext) => Promise<RouteDecision> } = {},
 ) {
-  const abschlag = createInMemoryAbschlagService();
-  const events: { event: string; fields: LogFields }[] = [];
-  const record = (event: string, fields: LogFields = {}) => void events.push({ event, fields });
-  const turns: ChatTurn[] = [];
-  let state: ConversationState = IDLE;
-  let history: readonly ConversationMessage[] = [];
-  for (const message of messages) {
-    const turn = await handleChatMessage(
-      message,
-      state,
-      {
-        route,
-        abschlag,
-        ...(interpret ? { interpret } : {}),
-        newOperationId: () => "op-1",
-        log: { info: record, error: record },
-      },
-      history,
-    );
-    turns.push(turn);
-    history = appendExchange(history, message, turn.response.reply);
-    state = turn.state;
-  }
-  const last = turns.at(-1);
-  assert.ok(last);
-  return { turns, last, abschlag, events };
+  const c = await createConversation({ route, ...(interpret ? { interpret } : {}), newOperationId: () => "op-1" }).run(messages);
+  return { turns: c.turns, last: c.last, abschlag: c.abschlag, events: c.events };
 }
-
-const workflowOf = (state: ConversationState): ChangeAbschlagWorkflow => {
-  assert.equal(state.status, "active");
-  return state.status === "active" ? state.workflow : (undefined as never);
-};
 
 describe("interpreter failure: the turn degrades", () => {
   it("answers with a notice and the pending prompt, and leaves the workflow unchanged", async () => {
@@ -138,7 +104,7 @@ describe("interpreter failure: the turn degrades", () => {
       route: async () => changeTo(null),
     });
     assert.equal(last.response.reply, `${WORKFLOW_MESSAGES.started} ${NOTICE} ${WORKFLOW_MESSAGES.ask.amount}`);
-    const workflow = workflowOf(last.state);
+    const workflow = activeAbschlag(last.state);
     assert.equal(workflow.requestedAmount, null);
     assert.equal(workflow.operationId, "op-1");
   });
@@ -147,7 +113,7 @@ describe("interpreter failure: the turn degrades", () => {
 describe("interpreter failure: no value from unresolved input is applied", () => {
   it("drops the parser's guess for a number inside a sentence", async () => {
     const { last } = await converse([START_90, "Meine Nummer ist doch 48213"], { interpret: transient });
-    assert.deepEqual(workflowOf(last.state).credentials, { status: "collecting", kundennummer: null, plz: null });
+    assert.deepEqual(activeAbschlag(last.state).credentials, { status: "collecting", kundennummer: null, plz: null });
     assert.equal(last.response.reply, `${NOTICE} ${WORKFLOW_MESSAGES.ask.kundennummer}`);
   });
 
@@ -158,7 +124,7 @@ describe("interpreter failure: no value from unresolved input is applied", () =>
 
   it("keeps a labelled value the parser validated on its own, and still asks for the rest", async () => {
     const { last } = await converse([START_90, "Kundennummer 48213 und noch 7 oder 8"], { interpret: transient });
-    const workflow = workflowOf(last.state);
+    const workflow = activeAbschlag(last.state);
     assert.deepEqual(workflow.credentials, { status: "collecting", kundennummer: "48213", plz: null });
     assert.equal(workflow.requestedAmount, 90);
     assert.equal(last.response.reply, `${NOTICE} ${WORKFLOW_MESSAGES.ask.plz}`);
@@ -166,7 +132,7 @@ describe("interpreter failure: no value from unresolved input is applied", () =>
 
   it("never authenticates or executes on an unresolved message", async () => {
     const { last, abschlag } = await converse([START_90, "48213", "ich wohne in 50667"], { interpret: transient });
-    assert.deepEqual(workflowOf(last.state).credentials, { status: "collecting", kundennummer: "48213", plz: null });
+    assert.deepEqual(activeAbschlag(last.state).credentials, { status: "collecting", kundennummer: "48213", plz: null });
     assert.equal(last.account, undefined);
     assert.deepEqual(abschlag.appliedEffects, []);
     assert.equal(await abschlag.getScheduledAbschlag("48213"), null);
@@ -259,7 +225,7 @@ describe("interpreter failure: unresolved input cannot authenticate or execute",
     assert.deepEqual(degraded.abschlag.appliedEffects, [], "nothing executed");
     // "nicht auf 90 Euro" rejects the 90: it is not kept, so there is nothing to hold or execute.
     assert.equal(degraded.last.response.type, "workflow_prompt");
-    const workflow = workflowOf(degraded.last.state);
+    const workflow = activeAbschlag(degraded.last.state);
     assert.equal(workflow.requestedAmount, null, "a rejected amount is not kept");
 
     // With the interpreter available the same message is a cancellation.
@@ -271,16 +237,16 @@ describe("interpreter failure: unresolved input cannot authenticate or execute",
     // A go-ahead cannot execute the rejected amount either.
     const proceeded = await converse([...messages, "jetzt ändern"], { interpret: transient, route });
     assert.deepEqual(proceeded.abschlag.appliedEffects, []);
-    assert.equal(workflowOf(proceeded.last.state).requestedAmount, null);
+    assert.equal(activeAbschlag(proceeded.last.state).requestedAmount, null);
   });
 
   it("completing the credentials in an unresolved message does not authenticate or execute", async () => {
     const { last, abschlag, events } = await converse([START_90, "48213", "PLZ 50667 und 3 oder 4"], { interpret: transient });
     assert.equal(last.response.reply, ON_HOLD_90);
     assert.equal(last.account, undefined, "no account status was revealed");
-    assert.deepEqual(workflowOf(last.state).credentials, { status: "collecting", kundennummer: "48213", plz: "50667" });
-    assert.equal(workflowOf(last.state).failedAuthAttempts, 0);
-    assert.equal(workflowOf(last.state).executionOnHold, true);
+    assert.deepEqual(activeAbschlag(last.state).credentials, { status: "collecting", kundennummer: "48213", plz: "50667" });
+    assert.equal(activeAbschlag(last.state).failedAuthAttempts, 0);
+    assert.equal(activeAbschlag(last.state).executionOnHold, true);
     assert.deepEqual(abschlag.appliedEffects, []);
     assert.ok(!events.some((e) => e.event === "authentication.result"), "no authentication attempt was made");
 
@@ -296,8 +262,8 @@ describe("interpreter failure: unresolved input cannot authenticate or execute",
     const mixed = await converse([...setup, "jetzt ausführen, aber 95 oder 100"], { interpret: transient });
     assert.deepEqual(mixed.abschlag.appliedEffects, [], "the user may have wanted a different amount");
     assert.equal(mixed.last.response.reply, ON_HOLD_90);
-    assert.equal(workflowOf(mixed.last.state).requestedAmount, 90);
-    assert.equal(workflowOf(mixed.last.state).executionOnHold, true);
+    assert.equal(activeAbschlag(mixed.last.state).requestedAmount, 90);
+    assert.equal(activeAbschlag(mixed.last.state).executionOnHold, true);
     // The plain go-ahead then executes.
     const plain = await converse([...setup, "jetzt ausführen, aber 95 oder 100", "jetzt ändern"], { interpret: transient });
     assert.equal(plain.last.response.type, "abschlag_changed");
@@ -310,7 +276,7 @@ describe("interpreter failure: unresolved input cannot authenticate or execute",
       { interpret: transient },
     );
     assert.equal(last.response.reply, `${WORKFLOW_MESSAGES.started} ${ON_HOLD_90}`);
-    assert.equal(workflowOf(last.state).executionOnHold, true);
+    assert.equal(activeAbschlag(last.state).executionOnHold, true);
     assert.deepEqual(abschlag.appliedEffects, []);
     assert.deepEqual(last.account, { verified: false });
   });

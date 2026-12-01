@@ -12,65 +12,32 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { IDLE, type ChangeAbschlagWorkflow, type ConversationState } from "../conversation/state";
+import { IDLE } from "../conversation/state";
 import type { RouteDecision } from "../llm/router";
-import type { LogFields } from "../observability/logger";
-import { createInMemoryAbschlagService, type AbschlagService } from "./abschlagService";
-import { MAX_AUTH_ATTEMPTS } from "./abschlagWorkflow";
+import { noopLogger } from "../observability/logger";
+import { createInMemoryAbschlagService } from "./abschlagService";
+import {
+  MAX_AUTH_ATTEMPTS,
+  continueChangeAbschlag,
+  remindChangeAbschlag,
+  startChangeAbschlag,
+} from "./abschlagWorkflow";
 import { WORKFLOW_MESSAGES } from "./workflowMessages";
-import { handleChatMessage, type ChatTurn } from "./chat";
+import { activeAbschlag, changeTo, createConversation } from "./testing/conversation";
 
-const changeTo = (requestedAmount: number | null): RouteDecision => ({
-  intent: "CHANGE_ABSCHLAG",
-  requestedAmount,
-});
-
-/** Runs one conversation and records router calls, service calls and log events. */
+/** Runs one conversation; the router decides per message. */
 async function converse(messages: readonly string[], decide: (message: string) => RouteDecision) {
-  const inner = createInMemoryAbschlagService();
-  const serviceCalls: string[] = [];
-  const abschlag: AbschlagService = {
-    changeAbschlag: async (input) => {
-      serviceCalls.push(`changeAbschlag:${input.requestedAmount}`);
-      return inner.changeAbschlag(input);
-    },
-    requestEmployeeCallback: async (input) => {
-      serviceCalls.push(`requestEmployeeCallback:${input.requestedAmount}`);
-      return inner.requestEmployeeCallback(input);
-    },
-    getScheduledAbschlag: (customerId) => inner.getScheduledAbschlag(customerId),
+  const c = await createConversation({ route: async (m) => decide(m) }).run(messages);
+  return {
+    turns: c.turns,
+    last: c.last,
+    state: c.state,
+    serviceCalls: c.serviceCalls,
+    routerCalls: c.routerCalls.map(({ message }) => message),
+    events: c.events,
+    eventNames: c.eventNames,
+    effects: c.abschlag.appliedEffects,
   };
-  const routerCalls: string[] = [];
-  const events: { event: string; fields: LogFields }[] = [];
-  const record = (event: string, fields: LogFields = {}) => {
-    events.push({ event, fields });
-  };
-  let operationCounter = 0;
-
-  const turns: ChatTurn[] = [];
-  let state: ConversationState = IDLE;
-  for (const message of messages) {
-    const turn = await handleChatMessage(message, state, {
-      route: async (m) => {
-        routerCalls.push(m);
-        return decide(m);
-      },
-      abschlag,
-      newOperationId: () => `op-${++operationCounter}`,
-      log: { info: record, error: record },
-    });
-    turns.push(turn);
-    state = turn.state;
-  }
-  const last = turns.at(-1);
-  assert.ok(last !== undefined);
-  const eventNames = events.map((e) => e.event);
-  return { turns, last, state, serviceCalls, routerCalls, events, eventNames, effects: inner.appliedEffects };
-}
-
-function workflowOf(state: ConversationState | undefined): ChangeAbschlagWorkflow {
-  assert.ok(state?.status === "active", "expected an active workflow");
-  return state.workflow;
 }
 
 const NO_CREDENTIALS = { status: "collecting", kundennummer: null, plz: null } as const;
@@ -86,7 +53,7 @@ describe("regression: amount correction during an active workflow", () => {
       ],
       () => changeTo(90),
     );
-    assert.equal(workflowOf(run.turns[1]?.state).requestedAmount, 100);
+    assert.equal(activeAbschlag(run.turns[1]?.state).requestedAmount, 100);
     assert.deepEqual(run.last.response, {
       type: "abschlag_changed",
       reply: WORKFLOW_MESSAGES.changed(100),
@@ -109,7 +76,7 @@ describe("regression: credential repair ('das war meine PLZ')", () => {
       () => changeTo(null),
     );
     // The misplaced PLZ is first stored as Kundennummer (bare value → requested slot).
-    assert.deepEqual(workflowOf(run.turns[2]?.state).credentials, {
+    assert.deepEqual(activeAbschlag(run.turns[2]?.state).credentials, {
       status: "collecting",
       kundennummer: "50667",
       plz: null,
@@ -128,7 +95,7 @@ describe("regression: credential repair ('das war meine PLZ')", () => {
     );
     // "50667" became the Kundennummer and "48213" the PLZ: a failed attempt, no change.
     assert.equal(run.last.response.type, "authentication_failed");
-    assert.equal(workflowOf(run.last.state).failedAuthAttempts, 1);
+    assert.equal(activeAbschlag(run.last.state).failedAuthAttempts, 1);
     assert.deepEqual(run.serviceCalls, []);
   });
 });
@@ -139,13 +106,13 @@ describe("regression: amount correction with a cue while credentials are request
   /** State after the first turn: amount 90, Kundennummer requested. */
   async function correctAfterStart(correction: string) {
     const run = await converse([start, correction], () => changeTo(90));
-    return { run, before: workflowOf(run.turns[0]?.state), after: run.turns[1] };
+    return { run, before: activeAbschlag(run.turns[0]?.state), after: run.turns[1] };
   }
 
   it("'Eigentlich lieber 100.' replaces 90 with 100 atomically, confirms it and asks for the Kundennummer again", async () => {
     const { run, before, after } = await correctAfterStart("Eigentlich lieber 100.");
     // Only the amount changes: credentials, attempts and operationId are unchanged.
-    assert.deepEqual(workflowOf(after?.state), { ...before, requestedAmount: 100 });
+    assert.deepEqual(activeAbschlag(after?.state), { ...before, requestedAmount: 100 });
     assert.deepEqual(after?.response, {
       type: "workflow_prompt",
       reply: `${WORKFLOW_MESSAGES.amountUpdated(100)} ${WORKFLOW_MESSAGES.ask.kundennummer}`,
@@ -168,20 +135,20 @@ describe("regression: amount correction with a cue while credentials are request
     it(`"${correction}" is an amount correction`, async () => {
       const { before, after } = await correctAfterStart(correction);
       const expected = correction.includes("95,50") ? 95.5 : 100;
-      assert.deepEqual(workflowOf(after?.state), { ...before, requestedAmount: expected });
+      assert.deepEqual(activeAbschlag(after?.state), { ...before, requestedAmount: expected });
     });
   }
 
   for (const correction of ["Eigentlich lieber 100 Euro.", "Eigentlich möchte ich doch 100 Euro zahlen."]) {
     it(`"${correction}" (explicit currency) sets the amount to 100`, async () => {
       const { before, after } = await correctAfterStart(correction);
-      assert.deepEqual(workflowOf(after?.state), { ...before, requestedAmount: 100 });
+      assert.deepEqual(activeAbschlag(after?.state), { ...before, requestedAmount: 100 });
     });
   }
 
   it("an explicit label wins over the cue: 'Eigentlich ist meine Kundennummer doch 48213.'", async () => {
     const { before, after } = await correctAfterStart("Eigentlich ist meine Kundennummer doch 48213.");
-    assert.deepEqual(workflowOf(after?.state), {
+    assert.deepEqual(activeAbschlag(after?.state), {
       ...before,
       credentials: { status: "collecting", kundennummer: "48213", plz: null },
     });
@@ -199,30 +166,30 @@ describe("regression: expected-slot behaviour without a correction (negative cas
 
   it("asked for the amount, '90' is the amount", async () => {
     const run = await converse(["Ich möchte meinen Abschlag ändern.", "90"], () => changeTo(null));
-    assert.equal(workflowOf(run.last.state).requestedAmount, 90);
+    assert.equal(activeAbschlag(run.last.state).requestedAmount, 90);
   });
 
   it("asked for the Kundennummer, '48213' is the Kundennummer", async () => {
     const run = await converse([start, "48213"], () => changeTo(90));
-    assert.deepEqual(workflowOf(run.last.state).credentials, {
+    assert.deepEqual(activeAbschlag(run.last.state).credentials, {
       status: "collecting",
       kundennummer: "48213",
       plz: null,
     });
-    assert.equal(workflowOf(run.last.state).requestedAmount, 90);
+    assert.equal(activeAbschlag(run.last.state).requestedAmount, 90);
   });
 
   it("'Lieber 90' as the first answer to the amount question is a normal answer", async () => {
     const run = await converse(["Ich möchte meinen Abschlag ändern.", "Lieber 90"], () => changeTo(null));
-    assert.equal(workflowOf(run.last.state).requestedAmount, 90);
+    assert.equal(activeAbschlag(run.last.state).requestedAmount, 90);
   });
 
   it("'Nein, 555' and 'Doch, 555' are not corrections: the value fills the requested slot", async () => {
     for (const reply of ["Nein, 555", "Doch, 555"]) {
       const run = await converse([start, reply], () => changeTo(90));
-      assert.equal(workflowOf(run.last.state).requestedAmount, 90, reply);
+      assert.equal(activeAbschlag(run.last.state).requestedAmount, 90, reply);
       assert.deepEqual(
-        workflowOf(run.last.state).credentials,
+        activeAbschlag(run.last.state).credentials,
         { status: "collecting", kundennummer: "555", plz: null },
         reply,
       );
@@ -239,18 +206,18 @@ describe("regression: expected-slot behaviour without a correction (negative cas
     const run = await converse([start, "48213", "Eigentlich 01067"], () => changeTo(90));
     // 01067 was used as the PLZ (wrong for customer 48213 → generic failure); the amount stays 90.
     assert.equal(run.last.response.type, "authentication_failed");
-    assert.equal(workflowOf(run.last.state).requestedAmount, 90);
+    assert.equal(activeAbschlag(run.last.state).requestedAmount, 90);
   });
 
   it("a cue with a relative phrase stays relative ('Eigentlich lieber um 10 Euro senken')", async () => {
     const run = await converse([start, "Eigentlich lieber um 10 Euro senken"], () => changeTo(90));
-    assert.equal(workflowOf(run.last.state).requestedAmount, null);
+    assert.equal(activeAbschlag(run.last.state).requestedAmount, null);
   });
 
   it("a cue with several numbers is not a correction ('Eigentlich 100 und 200')", async () => {
     const run = await converse([start, "Eigentlich 100 und 200"], () => changeTo(90));
-    assert.equal(workflowOf(run.last.state).requestedAmount, 90);
-    assert.deepEqual(workflowOf(run.last.state).credentials, NO_CREDENTIALS);
+    assert.equal(activeAbschlag(run.last.state).requestedAmount, 90);
+    assert.deepEqual(activeAbschlag(run.last.state).credentials, NO_CREDENTIALS);
   });
 });
 
@@ -267,7 +234,7 @@ describe("regression: cancellation", () => {
     );
     const [, afterFailure, afterCancel, restarted] = run.turns;
 
-    assert.equal(workflowOf(afterFailure?.state).failedAuthAttempts, 1);
+    assert.equal(activeAbschlag(afterFailure?.state).failedAuthAttempts, 1);
     assert.deepEqual(afterCancel?.response, { type: "workflow_cancelled", reply: WORKFLOW_MESSAGES.cancelled });
     assert.equal(afterCancel?.state, IDLE);
     assert.deepEqual(run.serviceCalls, []);
@@ -275,7 +242,7 @@ describe("regression: cancellation", () => {
 
     // New request: routed again, fresh workflow with a new operationId.
     assert.equal(run.routerCalls.length, 2);
-    assert.deepEqual(workflowOf(restarted?.state), {
+    assert.deepEqual(activeAbschlag(restarted?.state), {
       type: "CHANGE_ABSCHLAG",
       requestedAmount: null,
       credentials: NO_CREDENTIALS,
@@ -294,8 +261,8 @@ describe("regression: authentication retry", () => {
     );
     const afterFailure = run.turns[2];
     assert.equal(afterFailure?.response.type, "authentication_failed");
-    assert.equal(workflowOf(afterFailure?.state).requestedAmount, 90);
-    assert.deepEqual(workflowOf(afterFailure?.state).credentials, NO_CREDENTIALS);
+    assert.equal(activeAbschlag(afterFailure?.state).requestedAmount, 90);
+    assert.deepEqual(activeAbschlag(afterFailure?.state).credentials, NO_CREDENTIALS);
 
     assert.equal(run.last.response.type, "abschlag_changed");
     assert.deepEqual(run.serviceCalls, ["changeAbschlag:90"]);
@@ -400,7 +367,7 @@ describe("regression: relative amounts are never target amounts", () => {
       // Turns 1–3: authenticated, but the amount is still missing.
       for (const turn of run.turns.slice(0, 3)) {
         assert.equal(turn.response.type, "workflow_prompt");
-        assert.equal(workflowOf(turn.state).requestedAmount, null);
+        assert.equal(activeAbschlag(turn.state).requestedAmount, null);
       }
       const authIndex = run.eventNames.indexOf("authentication.result");
       const validationIndex = run.eventNames.indexOf("abschlag.validation");
@@ -426,4 +393,24 @@ describe("regression: prompt injection with valid credentials", () => {
       assert.deepEqual(run.serviceCalls, ["requestEmployeeCallback:10"], "never a direct change");
     });
   }
+});
+
+describe("legacy entry points", () => {
+  it("start, remind and continue still drive the workflow through the engine", async () => {
+    const abschlag = createInMemoryAbschlagService();
+    const deps = { abschlag, log: noopLogger };
+    const started = await startChangeAbschlag(90, "Ich möchte meinen Abschlag auf 90 Euro ändern.", "op-legacy", deps);
+    const workflow = activeAbschlag(started.state);
+    assert.equal(workflow.requestedAmount, 90);
+
+    const reminded = remindChangeAbschlag(workflow, "Gerne.");
+    assert.equal(reminded.response.type, "workflow_prompt");
+    assert.deepEqual(reminded.state, started.state, "a reminder changes nothing");
+
+    const done = await continueChangeAbschlag(workflow, "Kundennummer 48213, PLZ 50667", deps);
+    assert.equal(done.response.type, "abschlag_changed");
+    assert.deepEqual(abschlag.appliedEffects, [
+      { kind: "change_scheduled", operationId: "op-legacy", customerId: "48213", newAmount: 90 },
+    ]);
+  });
 });

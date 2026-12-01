@@ -1,4 +1,4 @@
-import type { WorkflowSlot } from "../contract/chatApi";
+import type { AbschlagSlot } from "../conversation/state";
 import { isValidAbschlagAmount } from "../domain/abschlag";
 import { CREDENTIAL_LABELS } from "../workflow/credentials";
 
@@ -31,7 +31,7 @@ export type SlotExtraction = {
    * zahlen") was assigned to `nextSlot` only because that slot was asked for.
    * A message that is just the value ("48213") is not a guess.
    */
-  readonly guessedSlot: WorkflowSlot | null;
+  readonly guessedSlot: AbschlagSlot | null;
 };
 
 // The optional minus keeps "-50" negative (and therefore invalid) instead of 50.
@@ -49,7 +49,7 @@ export function numbersInText(text: string): number[] {
   return [...text.matchAll(NUMBER_PATTERN)].map(([token]) => toNumber(token));
 }
 
-type Label = { readonly slot: WorkflowSlot; readonly pattern: RegExp };
+type Label = { readonly slot: AbschlagSlot; readonly pattern: RegExp };
 
 // Each pattern captures the value in group 1; the `d` flag provides its position.
 const LABELS: readonly Label[] = [
@@ -99,13 +99,13 @@ const RECLASSIFY_CUE = /\bdas\s+war\s+(?:meine|die)\s+(plz|postleitzahl|kundennu
  */
 export function extractSlots(
   text: string,
-  nextSlot: WorkflowSlot | null,
+  nextSlot: AbschlagSlot | null,
   { amountKnown = false }: { readonly amountKnown?: boolean } = {},
 ): SlotExtraction {
   // Raw tokens per slot; a Set so the same value matched twice is not a conflict.
-  const found = new Map<WorkflowSlot, Set<string>>();
+  const found = new Map<AbschlagSlot, Set<string>>();
   const consumed = new Set<number>();
-  const add = (slot: WorkflowSlot, token: string) => {
+  const add = (slot: AbschlagSlot, token: string) => {
     // Amounts compare by value ("90,50" equals "90.50"); credentials by exact digits.
     const key = slot === "amount" ? String(toNumber(token)) : token;
     found.set(slot, (found.get(slot) ?? new Set<string>()).add(key));
@@ -136,7 +136,7 @@ export function extractSlots(
     .map(([token]) => token);
 
   let ambiguous = false;
-  let guessedSlot: WorkflowSlot | null = null;
+  let guessedSlot: AbschlagSlot | null = null;
   const bareNumberAllowed = nextSlot !== null && !(relativeAmount && nextSlot === "amount");
   const bare = found.size === 0 && unlabelled.length === 1 ? (unlabelled[0] ?? null) : null;
   if (

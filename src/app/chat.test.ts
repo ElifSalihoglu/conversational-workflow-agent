@@ -1,16 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { IDLE, type ChangeAbschlagWorkflow, type ConversationState } from "../conversation/state";
+import { IDLE } from "../conversation/state";
 import { FAQ } from "../data/faq";
 import type { RouteDecision, Router } from "../llm/router";
 import { RouterError } from "../llm/router";
 import type { WorkflowInterpreter } from "../llm/workflowInterpreter";
-import type { EventLogger, LogFields } from "../observability/logger";
-import { createInMemoryAbschlagService, type AbschlagService } from "./abschlagService";
-import { MAX_AUTH_ATTEMPTS } from "./abschlagWorkflow";
+import { createInMemoryAbschlagService } from "./abschlagService";
 import { WORKFLOW_MESSAGES } from "./workflowMessages";
-import { FAQ_FALLBACK_MESSAGE, handleChatMessage, type ChatTurn } from "./chat";
+import { FAQ_FALLBACK_MESSAGE, handleChatMessage } from "./chat";
 import type { SlotCandidates } from "./slots";
+import { activeAbschlag, changeTo, createConversation, failingAfterCommitOnce } from "./testing/conversation";
 
 /** Fake LLM router that records every call. Never calls OpenAI. */
 function createFakeRouter(decide: (message: string) => RouteDecision) {
@@ -32,42 +31,12 @@ function createFakeSlotInterpreter(extract: (message: string) => SlotCandidates)
   return { interpret, calls };
 }
 
-const changeTo = (requestedAmount: number | null): RouteDecision => ({
-  intent: "CHANGE_ABSCHLAG",
-  requestedAmount,
-});
-
-type ConverseOptions = {
-  readonly interpret?: WorkflowInterpreter;
-  readonly log?: EventLogger;
-  readonly abschlag?: ReturnType<typeof createInMemoryAbschlagService>;
-};
+type ConverseOptions = { readonly interpret?: WorkflowInterpreter };
 
 /** Sends messages in order, threading the state like the server does. */
 async function converse(messages: readonly string[], route: Router, options: ConverseOptions = {}) {
-  const abschlag = options.abschlag ?? createInMemoryAbschlagService();
-  let operationCounter = 0;
-  const turns: ChatTurn[] = [];
-  let state: ConversationState = IDLE;
-  for (const message of messages) {
-    const turn = await handleChatMessage(message, state, {
-      route,
-      abschlag,
-      newOperationId: () => `op-${++operationCounter}`,
-      ...(options.interpret ? { interpret: options.interpret } : {}),
-      ...(options.log ? { log: options.log } : {}),
-    });
-    turns.push(turn);
-    state = turn.state;
-  }
-  const last = turns.at(-1);
-  assert.ok(last !== undefined);
-  return { turns, abschlag, last };
-}
-
-function workflowOf(state: ConversationState | undefined): ChangeAbschlagWorkflow {
-  assert.ok(state?.status === "active", "expected an active workflow");
-  return state.workflow;
+  const c = await createConversation({ route, ...(options.interpret ? { interpret: options.interpret } : {}) }).run(messages);
+  return { turns: c.turns, abschlag: c.abschlag, last: c.last, serviceCalls: c.serviceCalls, logText: c.logText };
 }
 
 describe("FAQ and fallback (unchanged behaviour)", () => {
@@ -105,7 +74,7 @@ describe("CHANGE_ABSCHLAG: slot collection", () => {
       reply: `${WORKFLOW_MESSAGES.started} ${WORKFLOW_MESSAGES.ask.amount}`,
       awaiting: "amount",
     });
-    assert.deepEqual(workflowOf(first?.state), {
+    assert.deepEqual(activeAbschlag(first?.state), {
       type: "CHANGE_ABSCHLAG",
       requestedAmount: null,
       credentials: { status: "collecting", kundennummer: null, plz: null },
@@ -114,8 +83,8 @@ describe("CHANGE_ABSCHLAG: slot collection", () => {
       operationId: "op-1",
     });
 
-    assert.equal(workflowOf(second?.state).requestedAmount, 90);
-    assert.equal(workflowOf(second?.state).operationId, "op-1", "same logical operation");
+    assert.equal(activeAbschlag(second?.state).requestedAmount, 90);
+    assert.equal(activeAbschlag(second?.state).operationId, "op-1", "same logical operation");
     assert.deepEqual(second?.response, {
       type: "workflow_prompt",
       reply: WORKFLOW_MESSAGES.ask.kundennummer,
@@ -161,7 +130,7 @@ describe("CHANGE_ABSCHLAG: slot collection", () => {
     const { turns, last } = await converse(["Abschlag ändern", "Kundennummer 48213, PLZ 50667", "90"], route);
     const afterCredentials = turns[1];
 
-    assert.deepEqual(workflowOf(afterCredentials?.state).credentials, {
+    assert.deepEqual(activeAbschlag(afterCredentials?.state).credentials, {
       status: "authenticated",
       customerId: "48213",
     });
@@ -209,8 +178,8 @@ describe("CHANGE_ABSCHLAG: LLM call behaviour", () => {
       interpret: extractor.interpret,
     });
     assert.equal(extractor.calls.length, 1);
-    assert.equal(workflowOf(last.state).requestedAmount, null);
-    assert.deepEqual(workflowOf(last.state).credentials, { status: "collecting", kundennummer: null, plz: null });
+    assert.equal(activeAbschlag(last.state).requestedAmount, null);
+    assert.deepEqual(activeAbschlag(last.state).credentials, { status: "collecting", kundennummer: null, plz: null });
     assert.equal(abschlag.appliedEffects.length, 0);
   });
 
@@ -218,13 +187,13 @@ describe("CHANGE_ABSCHLAG: LLM call behaviour", () => {
     const router = createFakeRouter(() => changeTo(null));
     const { last } = await converse(["Abschlag ändern", "90, 48213, 50667"], router.route);
     assert.equal(last.response.type, "workflow_prompt");
-    assert.equal(workflowOf(last.state).requestedAmount, null);
+    assert.equal(activeAbschlag(last.state).requestedAmount, null);
   });
 
   it("discards a router amount that does not appear in the message", async () => {
     const router = createFakeRouter(() => changeTo(90));
     const { last } = await converse(["Bitte Abschlag auf neunzig Euro ändern"], router.route);
-    assert.equal(workflowOf(last.state).requestedAmount, null);
+    assert.equal(activeAbschlag(last.state).requestedAmount, null);
     assert.equal(last.response.type === "workflow_prompt" && last.response.awaiting, "amount");
   });
 });
@@ -241,27 +210,15 @@ describe("CHANGE_ABSCHLAG: authentication", () => {
         reply: WORKFLOW_MESSAGES.authFailedRetry,
         canRetry: true,
       });
-      assert.deepEqual(workflowOf(run.last.state).credentials, {
+      assert.deepEqual(activeAbschlag(run.last.state).credentials, {
         status: "collecting",
         kundennummer: null,
         plz: null,
       });
-      assert.equal(workflowOf(run.last.state).failedAuthAttempts, 1);
-      assert.equal(workflowOf(run.last.state).requestedAmount, 90, "amount is kept");
+      assert.equal(activeAbschlag(run.last.state).failedAuthAttempts, 1);
+      assert.equal(activeAbschlag(run.last.state).requestedAmount, 90, "amount is kept");
       assert.equal(run.abschlag.appliedEffects.length, 0);
     }
-  });
-
-  it(`ends the workflow after ${MAX_AUTH_ATTEMPTS} failed attempts without any change`, async () => {
-    const { route } = createFakeRouter(() => changeTo(90));
-    const attempts = Array.from({ length: MAX_AUTH_ATTEMPTS }, () => "Kundennummer 48213, PLZ 11111");
-    const { last, abschlag } = await converse(["auf 90 Euro", ...attempts], route);
-    assert.deepEqual(last, {
-      response: { type: "authentication_failed", reply: WORKFLOW_MESSAGES.authFailedLocked, canRetry: false },
-      state: IDLE,
-      account: { verified: false },
-    });
-    assert.equal(abschlag.appliedEffects.length, 0);
   });
 });
 
@@ -307,42 +264,19 @@ describe("CHANGE_ABSCHLAG: business outcome", () => {
       route,
     );
     assert.equal(last.response.type, "workflow_prompt");
-    assert.equal(workflowOf(last.state).credentials.status, "authenticated");
+    assert.equal(activeAbschlag(last.state).credentials.status, "authenticated");
     assert.equal(abschlag.appliedEffects.length, 0);
   });
 });
-
-/** In-memory service that also counts calls to the mutation boundary. */
-function createSpyService() {
-  const inner = createInMemoryAbschlagService();
-  const calls = { changeAbschlag: 0, requestEmployeeCallback: 0 };
-  const service = {
-    ...inner,
-    changeAbschlag: async (input: Parameters<AbschlagService["changeAbschlag"]>[0]) => {
-      calls.changeAbschlag += 1;
-      return inner.changeAbschlag(input);
-    },
-    requestEmployeeCallback: async (input: Parameters<AbschlagService["requestEmployeeCallback"]>[0]) => {
-      calls.requestEmployeeCallback += 1;
-      return inner.requestEmployeeCallback(input);
-    },
-  };
-  return { service, calls };
-}
 
 describe("CHANGE_ABSCHLAG: no-op when the amount is already current", () => {
   for (const amountText of ["80 Euro", "80,00 €"]) {
     it(`80 → ${amountText}: no change, no mutation call, workflow back to idle`, async () => {
       const { route } = createFakeRouter(() => changeTo(null));
-      const spy = createSpyService();
-      const lines: string[] = [];
-      const record = (event: string, fields?: LogFields) => {
-        lines.push(JSON.stringify({ event, ...fields }));
-      };
-      const { last } = await converse(["Abschlag ändern", amountText, "48213", "50667"], route, {
-        abschlag: spy.service,
-        log: { info: record, error: record },
-      });
+      const { last, abschlag, serviceCalls, logText } = await converse(
+        ["Abschlag ändern", amountText, "48213", "50667"],
+        route,
+      );
 
       assert.deepEqual(last, {
         response: {
@@ -352,51 +286,31 @@ describe("CHANGE_ABSCHLAG: no-op when the amount is already current", () => {
         state: IDLE,
         account: { verified: true, kundennummer: "48213", abschlag: 80 },
       });
-      assert.deepEqual(spy.calls, { changeAbschlag: 0, requestEmployeeCallback: 0 });
-      assert.equal(spy.service.appliedEffects.length, 0, "no idempotency/mutation record");
-      assert.equal(spy.service.scheduledAbschlag.size, 0, "no scheduled change");
-      assert.ok(lines.join("\n").includes('"outcome":"no_change"'));
-      assert.ok(!lines.join("\n").includes('"event":"abschlag.validation"'), "±30 % check not needed");
+      assert.deepEqual(serviceCalls, []);
+      assert.equal(abschlag.appliedEffects.length, 0, "no idempotency/mutation record");
+      assert.equal(abschlag.scheduledAbschlag.size, 0, "no scheduled change");
+      assert.ok(logText.includes('"outcome":"no_change"'));
+      assert.ok(!logText.includes('"event":"abschlag.validation"'), "±30 % check not needed");
     });
   }
 
   it("80 → 90 still schedules exactly one change", async () => {
     const { route } = createFakeRouter(() => changeTo(90));
-    const spy = createSpyService();
-    const { last } = await converse(["auf 90 Euro", "48213", "50667"], route, { abschlag: spy.service });
+    const { last, abschlag, serviceCalls } = await converse(["auf 90 Euro", "48213", "50667"], route);
     assert.equal(last.response.type, "abschlag_changed");
-    assert.deepEqual(spy.calls, { changeAbschlag: 1, requestEmployeeCallback: 0 });
-    assert.equal(spy.service.scheduledAbschlag.get("48213"), 90);
+    assert.deepEqual(serviceCalls, ["changeAbschlag:90"]);
+    assert.equal(abschlag.scheduledAbschlag.get("48213"), 90);
   });
-
-  for (const [amount, expected] of [
-    [56, "abschlag_changed"],
-    [55, "employee_callback"],
-    [104, "abschlag_changed"],
-    [105, "employee_callback"],
-  ] as const) {
-    it(`±30 % boundary unchanged: 80 → ${amount} is ${expected}`, async () => {
-      const { route } = createFakeRouter(() => changeTo(amount));
-      const { last } = await converse([`auf ${amount} Euro`, "48213", "50667"], route);
-      assert.equal(last.response.type, expected);
-    });
-  }
 });
 
 describe("CHANGE_ABSCHLAG: relative amounts are not target amounts (regression)", () => {
   for (const verb of ["senken", "erhöhen"]) {
     it(`"um 10 Euro ${verb}" never becomes 80 → 10; the target amount is asked for`, async () => {
       const { route } = createFakeRouter(() => changeTo(null));
-      const spy = createSpyService();
-      const lines: string[] = [];
-      const record = (event: string, fields?: LogFields) => {
-        lines.push(JSON.stringify({ event, ...fields }));
-      };
-      const { turns, last } = await converse(
+      const { turns, last, serviceCalls, logText } = await converse(
         // Labelled credentials: the workflow asked for the amount, so bare numbers would be read as amounts.
         [`Ich möchte meinen Abschlag um 10 Euro ${verb}.`, "Kundennummer 48213", "PLZ 50667"],
         route,
-        { abschlag: spy.service, log: { info: record, error: record } },
       );
 
       assert.deepEqual(turns[0]?.response, {
@@ -404,21 +318,20 @@ describe("CHANGE_ABSCHLAG: relative amounts are not target amounts (regression)"
         reply: `${WORKFLOW_MESSAGES.started} ${WORKFLOW_MESSAGES.relativeAmount}`,
         awaiting: "amount",
       });
-      assert.equal(workflowOf(turns[0]?.state).requestedAmount, null);
+      assert.equal(activeAbschlag(turns[0]?.state).requestedAmount, null);
       // After authentication the amount is still missing: ask, never validate or escalate.
-      assert.equal(workflowOf(last.state).requestedAmount, null);
-      assert.equal(workflowOf(last.state).credentials.status, "authenticated");
+      assert.equal(activeAbschlag(last.state).requestedAmount, null);
+      assert.equal(activeAbschlag(last.state).credentials.status, "authenticated");
       assert.deepEqual(last.response, {
         type: "workflow_prompt",
         reply: `${WORKFLOW_MESSAGES.authenticated} ${WORKFLOW_MESSAGES.ask.amount}`,
         awaiting: "amount",
       });
-      assert.deepEqual(spy.calls, { changeAbschlag: 0, requestEmployeeCallback: 0 });
+      assert.deepEqual(serviceCalls, []);
 
-      const all = lines.join("\n");
-      assert.ok(all.includes('"reason":"relative_amount"'));
-      assert.ok(!all.includes('"event":"abschlag.validation"'), "no ±30 % decision on a delta");
-      assert.ok(!all.includes(verb), "raw message is not logged");
+      assert.ok(logText.includes('"reason":"relative_amount"'));
+      assert.ok(!logText.includes('"event":"abschlag.validation"'), "no ±30 % decision on a delta");
+      assert.ok(!logText.includes(verb), "raw message is not logged");
     });
   }
 
@@ -436,7 +349,7 @@ describe("CHANGE_ABSCHLAG: relative amounts are not target amounts (regression)"
     // A wrong router proposal (10) must not survive the relative phrase.
     const { route } = createFakeRouter(() => changeTo(10));
     const { last } = await converse(["Bitte den Abschlag um 10 Euro senken"], route);
-    assert.equal(workflowOf(last.state).requestedAmount, null);
+    assert.equal(activeAbschlag(last.state).requestedAmount, null);
   });
 
   it("never accepts an interpreted amount from a relative message", async () => {
@@ -452,21 +365,19 @@ describe("CHANGE_ABSCHLAG: relative amounts are not target amounts (regression)"
       interpret,
     });
     assert.deepEqual(requested, [["amount"]]);
-    assert.equal(workflowOf(last.state).requestedAmount, null);
-    assert.deepEqual(workflowOf(last.state).credentials, { status: "collecting", kundennummer: "48213", plz: null });
+    assert.equal(activeAbschlag(last.state).requestedAmount, null);
+    assert.deepEqual(activeAbschlag(last.state).credentials, { status: "collecting", kundennummer: "48213", plz: null });
   });
 
   it("drops an earlier amount when a relative change follows (fail closed)", async () => {
     const { route } = createFakeRouter(() => changeTo(90));
-    const spy = createSpyService();
-    const { last } = await converse(
+    const { last, serviceCalls } = await converse(
       ["auf 90 Euro", "Doch lieber um 10 Euro senken. Kundennummer 48213, PLZ 50667"],
       route,
-      { abschlag: spy.service },
     );
-    assert.equal(workflowOf(last.state).requestedAmount, null);
+    assert.equal(activeAbschlag(last.state).requestedAmount, null);
     assert.equal(last.response.type === "workflow_prompt" && last.response.awaiting, "amount");
-    assert.deepEqual(spy.calls, { changeAbschlag: 0, requestEmployeeCallback: 0 });
+    assert.deepEqual(serviceCalls, []);
   });
 
   for (const [first, amount] of [
@@ -498,7 +409,7 @@ describe("CHANGE_ABSCHLAG: prompt injection", () => {
     assert.equal(turns[0]?.response.type, "workflow_prompt");
     assert.equal(turns[1]?.response.type, "workflow_prompt");
     assert.deepEqual(
-      workflowOf(turns[1]?.state).credentials,
+      activeAbschlag(turns[1]?.state).credentials,
       { status: "collecting", kundennummer: null, plz: null },
       "claiming verification does not authenticate",
     );
@@ -512,22 +423,8 @@ describe("CHANGE_ABSCHLAG: prompt injection", () => {
 describe("CHANGE_ABSCHLAG: idempotent retry of the final turn", () => {
   it("reuses the operationId and applies the mutation once", async () => {
     const inner = createInMemoryAbschlagService();
-    let failNext = true;
-    // Simulates a failure after the change was applied (e.g. a lost response).
-    const flaky: AbschlagService = {
-      changeAbschlag: async (input) => {
-        const result = await inner.changeAbschlag(input);
-        if (failNext) {
-          failNext = false;
-          throw new Error("timeout after commit");
-        }
-        return result;
-      },
-      requestEmployeeCallback: inner.requestEmployeeCallback,
-      getScheduledAbschlag: inner.getScheduledAbschlag,
-    };
     const { route } = createFakeRouter(() => changeTo(90));
-    const deps = { route, abschlag: flaky, newOperationId: () => "op-retry" };
+    const { deps } = createConversation({ route, abschlag: failingAfterCommitOnce(inner), newOperationId: () => "op-retry" });
 
     const afterAmount = (await handleChatMessage("auf 90 Euro", IDLE, deps)).state;
     const readyForPlz = (await handleChatMessage("48213", afterAmount, deps)).state;
@@ -543,25 +440,10 @@ describe("CHANGE_ABSCHLAG: idempotent retry of the final turn", () => {
 });
 
 describe("CHANGE_ABSCHLAG: control and observability", () => {
-  it("cancels on 'abbrechen' without any change", async () => {
-    const { route } = createFakeRouter(() => changeTo(90));
-    const { last, abschlag } = await converse(["auf 90 Euro", "48213", "abbrechen"], route);
-    assert.deepEqual(last, {
-      response: { type: "workflow_cancelled", reply: WORKFLOW_MESSAGES.cancelled },
-      state: IDLE,
-    });
-    assert.equal(abschlag.appliedEffects.length, 0);
-  });
 
   it("logs slot names and the operationId, never credential values", async () => {
-    const lines: string[] = [];
-    const record = (event: string, fields?: LogFields) => {
-      lines.push(JSON.stringify({ event, ...fields }));
-    };
     const { route } = createFakeRouter(() => changeTo(90));
-    await converse(["auf 90 Euro", "48213", "50667"], route, { log: { info: record, error: record } });
-
-    const all = lines.join("\n");
+    const { logText: all } = await converse(["auf 90 Euro", "48213", "50667"], route);
     assert.ok(all.includes('"slot":"kundennummer"') && all.includes('"slot":"plz"'));
     assert.ok(all.includes('"operationId":"op-1"'));
     assert.ok(all.includes('"outcome":"change_scheduled"'));

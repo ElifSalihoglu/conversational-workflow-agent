@@ -4,6 +4,7 @@ import type OpenAI from "openai";
 import { z } from "zod";
 import { DEFAULT_MODEL, getOpenAIClient, requestStructuredOutput, resolveModel } from "./openai";
 import { RouterError, routeMessage } from "./router";
+import { abschlagInterpreterSpec } from "../app/abschlagInterpreter";
 import { WorkflowInterpreterError, interpretWorkflowTurn, type WorkflowContext } from "./workflowInterpreter";
 
 type ParseParams = {
@@ -185,21 +186,7 @@ describe("workflow interpreter error handling is preserved", () => {
     recentConversation: [],
   };
   const interpret = (parse: (params: ParseParams) => Promise<unknown>) =>
-    interpretWorkflowTurn("Hallo Welt", context, fakeClient(parse));
-
-  it("wraps a failed request in a WorkflowInterpreterError with the original cause", async () => {
-    const upstream = new Error("api down");
-    await assert.rejects(
-      interpret(async () => {
-        throw upstream;
-      }),
-      (error: unknown) =>
-        error instanceof WorkflowInterpreterError &&
-        error.name === "WorkflowInterpreterError" &&
-        error.message === "Interpretation request failed" &&
-        error.cause === upstream,
-    );
-  });
+    interpretWorkflowTurn("Hallo Welt", context, abschlagInterpreterSpec, fakeClient(parse));
 
   it("rejects an incomplete response and a response without parsed output", async () => {
     for (const response of [{ status: "incomplete" }, { status: "completed", output_parsed: null }]) {

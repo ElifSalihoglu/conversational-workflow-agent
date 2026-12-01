@@ -11,6 +11,7 @@ import { withFields, type EventLogger, type LogFields } from "../observability/l
 import { DEFAULT_MODEL, getOpenAIClient, requestStructuredOutput } from "./openai";
 import { LlmDeadlineError, type LlmCallContext, type LlmErrorCategory } from "./reliability";
 import { RouterError, routeMessage } from "./router";
+import { abschlagInterpreterSpec } from "../app/abschlagInterpreter";
 import { WorkflowInterpreterError, interpretWorkflowTurn, type WorkflowContext } from "./workflowInterpreter";
 
 const Schema = z.object({ answer: z.string() });
@@ -223,13 +224,14 @@ describe("components keep their errors and record the category", () => {
     recentConversation: [],
   };
   const route = (client: OpenAI, call?: LlmCallContext) => routeMessage("Hallo Welt", client, call);
-  const interpret = (client: OpenAI, call?: LlmCallContext) => interpretWorkflowTurn("Hallo Welt", CONTEXT, client, call);
+  const interpret = (client: OpenAI, call?: LlmCallContext) => interpretWorkflowTurn("Hallo Welt", CONTEXT, abschlagInterpreterSpec, client, call);
 
   it("RouterError and WorkflowInterpreterError keep message, class and the upstream error as cause", async () => {
     await withEnv({ OPENAI_MAX_ATTEMPTS: "1" }, async () => {
       const upstream = sdkError(503);
       await assert.rejects(route(scripted([upstream]).client), (error: unknown) => {
         assert.ok(error instanceof RouterError);
+        assert.equal(error.name, "RouterError");
         assert.equal(error.message, "Routing request failed");
         assert.equal(error.cause, upstream);
         assert.equal(error.category, "server");
@@ -237,6 +239,7 @@ describe("components keep their errors and record the category", () => {
       });
       await assert.rejects(interpret(scripted([upstream]).client), (error: unknown) => {
         assert.ok(error instanceof WorkflowInterpreterError);
+        assert.equal(error.name, "WorkflowInterpreterError");
         assert.equal(error.message, "Interpretation request failed");
         assert.equal(error.cause, upstream);
         assert.equal(error.category, "server");

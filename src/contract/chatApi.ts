@@ -11,7 +11,7 @@ import type { FaqId } from "../domain/faq";
  */
 
 /** The value a workflow asks the customer for next. */
-export type WorkflowSlot = "amount" | "kundennummer" | "plz";
+export type WorkflowSlot = "amount" | "kundennummer" | "plz" | "topic" | "window";
 
 export type SmallTalkCategory = "GREETING" | "THANKS" | "FAREWELL";
 
@@ -49,6 +49,8 @@ export type ChatResponse =
   | { readonly type: "abschlag_changed"; readonly reply: string; readonly newAmount: number }
   | { readonly type: "employee_callback"; readonly reply: string }
   | { readonly type: "no_change"; readonly reply: string }
+  /** A callback was registered for the verified customer. */
+  | { readonly type: "callback_scheduled"; readonly reply: string }
   | { readonly type: "workflow_cancelled"; readonly reply: string };
 
 /**

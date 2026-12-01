@@ -12,6 +12,8 @@ function toChatItem(response: ChatApiResponse, id: string): ChatItem {
   switch (response.type) {
     case 'abschlag_changed':
       return { id, kind: 'result', status: 'success', title: 'Änderung gespeichert', detail: response.reply }
+    case 'callback_scheduled':
+      return { id, kind: 'result', status: 'success', title: 'Rückruf vorgemerkt', detail: response.reply }
     case 'employee_callback':
       return { id, kind: 'result', status: 'info', title: 'Rückruf durch einen Mitarbeiter', detail: response.reply }
     default:

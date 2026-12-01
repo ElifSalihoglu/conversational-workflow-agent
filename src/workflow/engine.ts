@@ -4,11 +4,12 @@ import { WORKFLOW_MESSAGES } from "../app/workflowMessages";
 import type { ConversationMessage } from "../conversation/history";
 import { getFaqAnswer } from "../data/faq";
 import { isDegradable, llmErrorCategory, type LlmCallContext } from "../llm/reliability";
-import type { WorkflowContext, WorkflowInterpretation, WorkflowInterpreter } from "../llm/workflowInterpreter";
+import type { WorkflowInterpretation, WorkflowInterpreter } from "../llm/workflowInterpreter";
 import { elapsedMs, type EventLogger } from "../observability/logger";
 import {
   IDLE,
   type AnyWorkflow,
+  type CandidateValues,
   type ChatTurn,
   type InterpretationReason,
   type WorkflowDefinition,
@@ -29,15 +30,7 @@ import { executionCue, isCancelRequest } from "./cues";
  * (interpretationUnavailable, ambiguityUnresolved).
  */
 
-/** The values an interpreter proposes. One shape until interpreter schemas become workflow-specific. */
-type InterpretedValues = Extract<WorkflowInterpretation, { kind: "SLOT_VALUES" }>["values"];
-
-type Definition<W extends AnyWorkflow, Parsed, Services extends object> = WorkflowDefinition<
-  W,
-  InterpretedValues,
-  Parsed,
-  Services
->;
+type Definition<W extends AnyWorkflow, Parsed, Services extends object> = WorkflowDefinition<W, Parsed, Services>;
 
 export type { Definition as EngineDefinition };
 
@@ -59,7 +52,7 @@ export async function startWorkflow<W extends AnyWorkflow, Parsed, Services exte
   const parsed = definition.parse(workflow, input.message, "start");
   // The router already interpreted this message; the interpreter only assigns ambiguous numbers.
   const ambiguous = definition.interpretationReason(parsed, input.message) === "ambiguous";
-  let interpreted: InterpretedValues | null = null;
+  let interpreted: CandidateValues | null = null;
   let interpretationUnavailable = false;
   if (ambiguous && deps.interpret !== undefined) {
     const outcome = await interpretTurn(
@@ -122,7 +115,7 @@ export async function continueWorkflow<W extends AnyWorkflow, Parsed, Services e
 ): Promise<ChatTurn> {
   const { log } = deps;
   if (isCancelRequest(message)) {
-    return cancel(current, "phrase", log);
+    return cancel(definition, current, "phrase", log);
   }
 
   // Execution permission is decided here from explicit wording, never by the model.
@@ -131,7 +124,7 @@ export async function continueWorkflow<W extends AnyWorkflow, Parsed, Services e
   if (cue === null && isResumeCue(message)) {
     log.info("workflow.resumed", { awaiting: definition.awaiting(current), operationId: current.operationId });
     return {
-      response: definition.pending(current, `${WORKFLOW_MESSAGES.resumed} `, "ask"),
+      response: definition.pending(current, `${definition.replies.resumed} `, "ask"),
       state: active(current),
     };
   }
@@ -139,7 +132,7 @@ export async function continueWorkflow<W extends AnyWorkflow, Parsed, Services e
 
   const parsed = definition.parse(workflow, message, "continue");
   const reason = definition.interpretationReason(parsed, message);
-  let interpreted: InterpretedValues | null = null;
+  let interpreted: CandidateValues | null = null;
   let interpretationUnavailable = false;
   // With a permission cue the meaning of the turn is known; the interpreter
   // may still help assign numbers, but cannot turn it into a cancel or a question.
@@ -156,7 +149,7 @@ export async function continueWorkflow<W extends AnyWorkflow, Parsed, Services e
     const resume = () => definition.pending(workflow, "", "resume").reply;
     switch (interpretation.kind) {
       case "CANCEL":
-        return cancel(workflow, "interpreted", log);
+        return cancel(definition, workflow, "interpreted", log);
       case "FAQ":
         if (hasLabelledValues) break;
         return interruption(definition, workflow, "faq", log, {
@@ -170,7 +163,7 @@ export async function continueWorkflow<W extends AnyWorkflow, Parsed, Services e
         if (definition.hasExplicitValues(parsed)) {
           return interruption(definition, workflow, "mixed_intent", log, {
             type: "clarification",
-            reply: `${WORKFLOW_MESSAGES.mixedIntent}
+            reply: `${definition.replies.mixedIntent}
 
 ${resume()}`,
           });
@@ -232,7 +225,7 @@ function applyExecutionCue<W extends AnyWorkflow>(workflow: W, cue: "defer" | "p
 }
 
 /** Whether the interpreter proposed at least one value (an empty proposal resolves nothing). */
-function providesValues(interpreted: InterpretedValues | null): boolean {
+function providesValues(interpreted: CandidateValues | null): boolean {
   return interpreted !== null && Object.values(interpreted).some((value) => value !== undefined);
 }
 
@@ -264,10 +257,13 @@ async function interpretTurn<W extends AnyWorkflow, Parsed, Services extends obj
 ): Promise<InterpretationOutcome> {
   const start = performance.now();
   try {
-    // The interpreter still takes the one context shape it was written for; the generic context
-    // is a subset of it. Workflow-specific interpreter contexts replace this cast.
-    const context = definition.contextFor(workflow, history) as WorkflowContext;
-    const interpretation = await interpret(message, context, llm);
+    // The workflow supplies both the context and the interpreter definition (prompt and output schema).
+    const interpretation = await interpret(
+      message,
+      definition.contextFor(workflow, history),
+      llm,
+      definition.interpreter,
+    );
     log.info("workflow.interpretation", {
       reason,
       kind: interpretation.kind,
@@ -292,10 +288,15 @@ async function interpretTurn<W extends AnyWorkflow, Parsed, Services extends obj
 }
 
 /** Ends the workflow without any side effect. */
-function cancel(workflow: AnyWorkflow, trigger: "phrase" | "interpreted", log: EventLogger): ChatTurn {
+function cancel<W extends AnyWorkflow, Parsed, Services extends object>(
+  definition: Definition<W, Parsed, Services>,
+  workflow: W,
+  trigger: "phrase" | "interpreted",
+  log: EventLogger,
+): ChatTurn {
   log.info("workflow.completed", { outcome: "cancelled", trigger, operationId: workflow.operationId });
   return {
-    response: { type: "workflow_cancelled", reply: WORKFLOW_MESSAGES.cancelled },
+    response: { type: "workflow_cancelled", reply: definition.replies.cancelled },
     state: IDLE,
   };
 }

@@ -6,19 +6,16 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { appendExchange, type ConversationMessage } from "../conversation/history";
-import { IDLE, type ChangeAbschlagWorkflow, type ConversationState } from "../conversation/state";
+import { IDLE, type ConversationState } from "../conversation/state";
 import { FAQ } from "../data/faq";
 import type { RouteDecision } from "../llm/router";
 import type { WorkflowContext, WorkflowInterpretation } from "../llm/workflowInterpreter";
-import type { LogFields } from "../observability/logger";
-import { createInMemoryAbschlagService, type AbschlagService } from "./abschlagService";
+import { createInMemoryAbschlagService } from "./abschlagService";
 import { WORKFLOW_MESSAGES } from "./workflowMessages";
-import { handleChatMessage, type ChatDependencies, type ChatTurn } from "./chat";
-import { executionCue } from "../workflow/cues";
+import { handleChatMessage } from "./chat";
+import { activeAbschlag, changeTo, createConversation, failingAfterCommitOnce } from "./testing/conversation";
 
 const START_90 = "Ich möchte meinen Abschlag auf 90 Euro ändern.";
-const changeTo = (requestedAmount: number | null): RouteDecision => ({ intent: "CHANGE_ABSCHLAG", requestedAmount });
 
 type Interpret = (message: string, context: WorkflowContext) => WorkflowInterpretation;
 
@@ -29,70 +26,23 @@ const reproductionInterpreter: Interpret = (message) => {
   return { kind: "UNCLEAR" };
 };
 
-function spyService() {
-  const inner = createInMemoryAbschlagService();
-  const calls: string[] = [];
-  const service: AbschlagService = {
-    changeAbschlag: async (input) => {
-      calls.push(`changeAbschlag:${input.requestedAmount}`);
-      return inner.changeAbschlag(input);
-    },
-    requestEmployeeCallback: async (input) => {
-      calls.push(`requestEmployeeCallback:${input.requestedAmount}`);
-      return inner.requestEmployeeCallback(input);
-    },
-    getScheduledAbschlag: (customerId) => inner.getScheduledAbschlag(customerId),
-  };
-  return { service, calls, inner };
-}
-
 async function converse(
   messages: readonly string[],
   interpret: Interpret = reproductionInterpreter,
   decide: (message: string) => RouteDecision = () => changeTo(90),
 ) {
-  const spy = spyService();
-  const interpreterCalls: string[] = [];
-  const events: { event: string; fields: LogFields }[] = [];
-  const record = (event: string, fields: LogFields = {}) => {
-    events.push({ event, fields });
-  };
-  let operationCounter = 0;
-  const deps: ChatDependencies = {
+  const c = await createConversation({
     route: async (m) => decide(m),
-    abschlag: spy.service,
-    interpret: async (m, context) => {
-      interpreterCalls.push(m);
-      return interpret(m, context);
-    },
-    newOperationId: () => `op-${++operationCounter}`,
-    log: { info: record, error: record },
-  };
-
-  const turns: ChatTurn[] = [];
-  let state: ConversationState = IDLE;
-  let history: readonly ConversationMessage[] = [];
-  for (const message of messages) {
-    const turn = await handleChatMessage(message, state, deps, history);
-    turns.push(turn);
-    state = turn.state;
-    history = appendExchange(history, message, turn.response.reply);
-  }
-  const last = turns.at(-1);
-  assert.ok(last !== undefined);
+    interpret: async (m, context) => interpret(m, context),
+  }).run(messages);
   return {
-    turns,
-    last,
-    serviceCalls: spy.calls,
-    effects: spy.inner.appliedEffects,
-    interpreterCalls,
-    eventNames: events.map((e) => e.event),
+    turns: c.turns,
+    last: c.last,
+    serviceCalls: c.serviceCalls,
+    effects: c.abschlag.appliedEffects,
+    interpreterCalls: c.interpreterCalls.map(({ message }) => message),
+    eventNames: c.eventNames,
   };
-}
-
-function workflowOf(state: ConversationState | undefined): ChangeAbschlagWorkflow {
-  assert.ok(state?.status === "active", "expected an active workflow");
-  return state.workflow;
 }
 
 const REPRODUCTION = [
@@ -110,7 +60,7 @@ describe("execution hold: reported reproduction", () => {
     // Earlier turns behave as before.
     assert.equal(faqTurn?.response.type, "faq");
     assert.ok(faqTurn?.response.reply.startsWith(FAQ["abschlag-effective-date"].answer));
-    assert.equal(workflowOf(correction?.state).requestedAmount, 95);
+    assert.equal(activeAbschlag(correction?.state).requestedAmount, 95);
 
     assert.deepEqual(deferred?.response, {
       type: "workflow_on_hold",
@@ -126,7 +76,7 @@ describe("execution hold: reported reproduction", () => {
 
   it("keeps the collected state: authenticated customer, 95 €, same operationId", async () => {
     const run = await converse(REPRODUCTION);
-    assert.deepEqual(workflowOf(run.last.state), {
+    assert.deepEqual(activeAbschlag(run.last.state), {
       type: "CHANGE_ABSCHLAG",
       requestedAmount: 95,
       credentials: { status: "authenticated", customerId: "48213" },
@@ -164,7 +114,7 @@ describe("execution hold: nothing but an explicit go-ahead releases it", () => {
           : { kind: "SLOT_VALUES", values: { amount: 95 } },
       );
       assert.equal(run.last.response.type === "workflow_on_hold" || run.last.response.type === "workflow_prompt", true);
-      assert.equal(workflowOf(run.last.state).executionOnHold, true);
+      assert.equal(activeAbschlag(run.last.state).executionOnHold, true);
       assert.deepEqual(run.serviceCalls, []);
     });
   }
@@ -178,7 +128,7 @@ describe("execution hold: nothing but an explicit go-ahead releases it", () => {
       reply: `${FAQ["abschlag-calculation"].answer}\n\n${WORKFLOW_MESSAGES.onHold(95)}`,
       faqId: "abschlag-calculation",
     });
-    assert.equal(workflowOf(run.last.state).executionOnHold, true);
+    assert.equal(activeAbschlag(run.last.state).executionOnHold, true);
     assert.deepEqual(run.serviceCalls, []);
   });
 
@@ -214,7 +164,7 @@ describe("execution hold: defer before the information is complete", () => {
       reply: `${WORKFLOW_MESSAGES.deferNoted} ${WORKFLOW_MESSAGES.ask.kundennummer}`,
       awaiting: "kundennummer",
     });
-    assert.equal(workflowOf(deferred?.state).requestedAmount, 90);
+    assert.equal(activeAbschlag(deferred?.state).requestedAmount, 90);
     assert.deepEqual(run.interpreterCalls, [], "a defer phrase is never sent to the model (no CANCEL misreading)");
     assert.equal(run.last.response.type, "workflow_on_hold");
     assert.deepEqual(run.serviceCalls, []);
@@ -226,7 +176,7 @@ describe("execution hold: defer before the information is complete", () => {
       reproductionInterpreter,
     );
     assert.equal(run.last.response.type, "workflow_on_hold");
-    assert.equal(workflowOf(run.last.state).credentials.status, "authenticated");
+    assert.equal(activeAbschlag(run.last.state).credentials.status, "authenticated");
     assert.deepEqual(run.serviceCalls, []);
   });
 });
@@ -245,8 +195,8 @@ describe("execution hold: cancel is not defer", () => {
     const cancelled = await converse([START_90, "48213", "Abbrechen"]);
     const deferred = await converse([START_90, "48213", "Bitte noch warten"]);
     assert.equal(cancelled.last.state, IDLE);
-    assert.deepEqual(workflowOf(deferred.last.state).credentials, { status: "collecting", kundennummer: "48213", plz: null });
-    assert.equal(workflowOf(deferred.last.state).executionOnHold, true);
+    assert.deepEqual(activeAbschlag(deferred.last.state).credentials, { status: "collecting", kundennummer: "48213", plz: null });
+    assert.equal(activeAbschlag(deferred.last.state).executionOnHold, true);
   });
 });
 
@@ -263,26 +213,17 @@ describe("execution hold: unchanged behaviour", () => {
 
   it("a retried go-ahead after a failure reuses the operationId and applies the change once", async () => {
     const inner = createInMemoryAbschlagService();
-    let failNext = true;
-    const flaky: AbschlagService = {
-      changeAbschlag: async (input) => {
-        const result = await inner.changeAbschlag(input);
-        if (failNext) {
-          failNext = false;
-          throw new Error("timeout after commit");
-        }
-        return result;
-      },
-      requestEmployeeCallback: inner.requestEmployeeCallback,
-      getScheduledAbschlag: inner.getScheduledAbschlag,
-    };
-    const deps: ChatDependencies = { route: async () => changeTo(90), abschlag: flaky, newOperationId: () => "op-hold" };
+    const { deps } = createConversation({
+      route: async () => changeTo(90),
+      abschlag: failingAfterCommitOnce(inner),
+      newOperationId: () => "op-hold",
+    });
 
     let state: ConversationState = IDLE;
     for (const message of [START_90, "48213", "50667, aber bitte noch nichts ändern"]) {
       state = (await handleChatMessage(message, state, deps)).state;
     }
-    assert.equal(workflowOf(state).executionOnHold, true);
+    assert.equal(activeAbschlag(state).executionOnHold, true);
 
     await assert.rejects(handleChatMessage("Okay, jetzt ändern.", state, deps));
     // The server keeps the previous (held) state on error; the client retries the same turn.
@@ -293,30 +234,4 @@ describe("execution hold: unchanged behaviour", () => {
       { kind: "change_scheduled", operationId: "op-hold", customerId: "48213", newAmount: 90 },
     ]);
   });
-});
-
-describe("executionCue", () => {
-  for (const [text, expected] of [
-    ["Meine PLZ ist 50667, aber bitte noch nichts ändern.", "defer"],
-    ["Bitte noch warten.", "defer"],
-    ["Warten Sie bitte noch kurz", "defer"],
-    ["Bitte noch nicht ändern", "defer"],
-    ["Das machen wir erst später", "defer"],
-    ["Jetzt bitte noch nicht ändern.", "defer"],
-    ["Nicht jetzt", "defer"],
-    ["Okay, jetzt ändern.", "proceed"],
-    ["Ja, bitte ändern", "proceed"],
-    ["Jetzt können Sie es ausführen.", "proceed"],
-    ["Bitte jetzt durchführen!", "proceed"],
-    ["fortfahren", "proceed"],
-    ["Meine PLZ ist 50667", null],
-    ["Wie wird der Abschlag berechnet?", null],
-    ["Okay", null],
-    ["Ich möchte die Änderung doch nicht.", null],
-    ["Ich möchte nichts ändern", null],
-  ] as const) {
-    it(`"${text}" → ${expected}`, () => {
-      assert.equal(executionCue(text), expected);
-    });
-  }
 });

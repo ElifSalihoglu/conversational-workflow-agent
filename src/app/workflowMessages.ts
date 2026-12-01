@@ -53,9 +53,12 @@ export const WORKFLOW_MESSAGES = {
   /** A message that mixes a general question with transactional content: clarified, never answered or applied. */
   mixedIntent:
     "Ich bin nicht sicher, ob sich Ihre Nachricht auf die Änderung Ihres Abschlags oder auf eine allgemeine Frage bezieht. Bitte stellen Sie beides getrennt: Nennen Sie die Angabe für die Änderung oder stellen Sie Ihre Frage einzeln.",
+  /** The same, with no workflow active: it may be about any action the agent offers. */
+  mixedIntentIdle:
+    "Ich bin nicht sicher, ob sich Ihre Nachricht auf ein Anliegen wie die Änderung Ihres Abschlags oder einen Rückruf oder auf eine allgemeine Frage bezieht. Bitte stellen Sie beides getrennt: Nennen Sie Ihr Anliegen oder stellen Sie Ihre Frage einzeln.",
   /** An idle message that is too vague to route. */
   unclear:
-    "Ich bin nicht sicher, was Sie möchten. Ich kann Fragen zu Ihrem Abschlag beantworten, Ihren Abschlag ändern und allgemeine Fragen beantworten. Worum geht es Ihnen?",
+    "Ich bin nicht sicher, was Sie möchten. Ich kann Fragen zu Ihrem Abschlag beantworten, Ihren Abschlag ändern, einen Rückruf für Sie vereinbaren und allgemeine Fragen beantworten. Worum geht es Ihnen?",
   /** The general conversation model is unavailable for this message. */
   generalUnavailable: "Dazu kann ich Ihnen gerade keine Antwort geben. Bitte versuchen Sie es noch einmal.",
   /** The customer asked to continue a paused workflow. */

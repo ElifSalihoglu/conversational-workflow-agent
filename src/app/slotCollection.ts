@@ -1,5 +1,4 @@
-import type { WorkflowSlot } from "../contract/chatApi";
-import { missingSlots, type ChangeAbschlagWorkflow } from "../conversation/state";
+import { missingSlots, type AbschlagSlot, type ChangeAbschlagWorkflow } from "../conversation/state";
 import { isValidAbschlagAmount } from "../domain/abschlag";
 import type { EventLogger } from "../observability/logger";
 import {
@@ -79,7 +78,7 @@ export function collectCandidates(
   // The interpretation replaces the parser's guess from the awaited slot.
   if (extraction.guessedSlot !== null) delete candidates[extraction.guessedSlot];
 
-  const discard = (slot: WorkflowSlot, reason: string) =>
+  const discard = (slot: AbschlagSlot, reason: string) =>
     log.info("workflow.candidate_discarded", { slot, source: "llm", reason });
 
   // One number cannot be two values at once ("100" as amount and Kundennummer).
@@ -135,7 +134,7 @@ export function reclassifyCredential(
 
 export type MergeResult = {
   readonly workflow: ChangeAbschlagWorkflow;
-  readonly rejected: WorkflowSlot | null;
+  readonly rejected: AbschlagSlot | null;
 };
 
 /** Validates candidates and merges the valid ones into the workflow. */
@@ -145,7 +144,7 @@ export function mergeCandidates(
   log: EventLogger,
 ): MergeResult {
   let { requestedAmount } = workflow;
-  let rejected: WorkflowSlot | null = null;
+  let rejected: AbschlagSlot | null = null;
 
   if (candidates.amount !== undefined) {
     if (isValidAbschlagAmount(candidates.amount)) {

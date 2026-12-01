@@ -159,31 +159,22 @@ describe("executeAbschlagChange: state after a change", () => {
 });
 
 describe("executeAbschlagChange: idempotency", () => {
-  it("same operationId twice: one effect, same outcome", async () => {
-    const service = createInMemoryAbschlagService();
-    const request = { ...CREDENTIALS["48213"], requestedAmount: 90, operationId: "op-1" };
-    const first = await executeAbschlagChange(request, service);
-    const retry = await executeAbschlagChange(request, service);
-    assert.deepEqual(retry, first);
-    assert.equal(service.appliedEffects.length, 1);
-  });
-
-  it("same operationId twice for a callback: one callback", async () => {
-    const service = createInMemoryAbschlagService();
-    const request = { ...CREDENTIALS["48213"], requestedAmount: 200, operationId: "op-cb" };
-    await executeAbschlagChange(request, service);
-    await executeAbschlagChange(request, service);
-    assert.equal(service.appliedEffects.length, 1);
-  });
-
-  it("retry after the effect succeeded but the response was lost has no second effect", async () => {
-    const service = createInMemoryAbschlagService();
-    const request = { ...CREDENTIALS["73904"], requestedAmount: 140, operationId: "op-lost" };
-    await executeAbschlagChange(request, service); // response "lost"
-    const retry = await executeAbschlagChange(request, service);
-    assert.equal(retry.kind, "change_scheduled");
-    assert.equal(service.appliedEffects.length, 1);
-  });
+  // A retry (for example after a lost response) returns the stored outcome and applies nothing twice.
+  for (const [name, customerId, requestedAmount, kind] of [
+    ["a change", "48213", 90, "change_scheduled"],
+    ["a callback", "48213", 200, "employee_callback"],
+    ["a change for the second customer", "73904", 140, "change_scheduled"],
+  ] as const) {
+    it(`same operationId twice for ${name}: one effect, same outcome`, async () => {
+      const service = createInMemoryAbschlagService();
+      const request = { ...CREDENTIALS[customerId], requestedAmount, operationId: "op-retry" };
+      const first = await executeAbschlagChange(request, service);
+      const retry = await executeAbschlagChange(request, service);
+      assert.deepEqual(retry, first);
+      assert.equal(retry.kind, kind);
+      assert.equal(service.appliedEffects.length, 1);
+    });
+  }
 
   it("different operationIds are distinct operations", async () => {
     const service = createInMemoryAbschlagService();

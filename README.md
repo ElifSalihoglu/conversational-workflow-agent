@@ -4,7 +4,7 @@ A stateful, German-language customer-service chat agent for a fictional utility.
 
 > **The LLM proposes, code authorizes.**
 
-The demo scenario is the monthly advance payment (*Abschlag*): the agent answers questions from an approved FAQ, or changes the amount after the customer authenticates. All customers, amounts, FAQ texts and policies are fictional demonstration data.
+The demo scenario is the monthly advance payment (*Abschlag*): the agent answers questions from an approved FAQ, changes the amount after the customer authenticates, or arranges a callback. All customers, amounts, FAQ texts and policies are fictional demonstration data.
 
 ## Key capabilities
 
@@ -13,7 +13,9 @@ The demo scenario is the monthly advance payment (*Abschlag*): the agent answers
 - **Authentication in code:** exact match, generic failure message, lock after 3 failures.
 - **±30 % rule in code:** inside it the change is scheduled, outside it an employee callback is recorded.
 - **Context handling:** FAQ questions mid-workflow, amount corrections, cancel, and "wait" holds.
-- **At-most-once execution** per change via an `operationId`; small talk without an LLM call.
+- **A second workflow, `SCHEDULE_CALLBACK`:** topic (Abschlag, Rechnung, Tarif) and time window (vormittags, nachmittags), with the same authentication and execution rules.
+- **A generic workflow engine:** a workflow is a typed `WorkflowDefinition`; the engine, the registry and the shared authentication are the same for both workflows ([how to add one](docs/workflow.md#adding-a-workflow)).
+- **At-most-once execution** per workflow instance via an `operationId`; small talk without an LLM call.
 
 ```text
 Customer: Ich möchte meinen Abschlag auf 90 Euro ändern.
@@ -36,18 +38,18 @@ flowchart LR
     UI["React UI"] -->|"POST /api/chat"| API["HTTP API"] --> Orch["Orchestrator"]
     Orch -->|"small talk"| Fixed["Fixed reply"]
     Orch -->|"no workflow"| Router["Entry router<br/>(LLM, proposes)"]
-    Orch -->|"active workflow"| WF["Workflow<br/>(deterministic)"]
+    Orch -->|"active workflow"| WF["Workflow<br/>engine + definition<br/>(deterministic)"]
     Router -->|"FAQ id"| FAQ["Approved FAQ"]
-    Router -->|"change request"| WF
+    Router -->|"workflow intent"| WF
     WF -.->|"unresolved messages"| Interp["Interpreter<br/>(LLM, proposes)"]
-    WF --> Op["Business operation<br/>auth · ±30 % rule"] --> Svc["AbschlagService<br/>idempotent"]
+    WF --> Op["Business operation<br/>auth · ±30 % rule"] --> Svc["Workflow services<br/>Abschlag · Callback<br/>idempotent"]
 ```
 
 Every reply text is an approved FAQ answer or a fixed template; the model never writes what the customer sees. Backend and frontend share one set of response types (`src/contract/`). Details: [docs/architecture.md](docs/architecture.md), [docs/workflow.md](docs/workflow.md).
 
 ## LLM integration
 
-- **Two components**, both using OpenAI structured outputs (strict JSON schema, validated with Zod): an entry router for new requests, and a workflow interpreter used only for messages the parser cannot resolve.
+- **Two components**, both using OpenAI structured outputs (strict JSON schema, validated with Zod): an entry router for new requests, and one shared workflow interpreter used only for messages the parser cannot resolve. The interpreter's prompt sections and strict output schema (string, number or enum fields) come from the active workflow's definition.
 - **Configuration:** `gpt-5.4-mini` by default (`OPENAI_MODEL`). Both components share one client and request helper (`src/llm/openai.ts`).
 - **Reliability:** one time budget per chat turn (`OPENAI_TOTAL_TIMEOUT_MS`, 20 s), a per-attempt timeout (`OPENAI_TIMEOUT_MS`, 10 s), and up to 3 attempts (`OPENAI_MAX_ATTEMPTS`) for transient failures only, with backoff and `Retry-After` limits. If the interpreter is unavailable, the turn keeps only parser-validated values and neither authenticates nor executes; if the router is, the API answers 503 (without `Retry-After`) and nothing is stored.
 - **Model output is an untrusted proposal.** FAQ ids are keys into the catalog, amounts and credentials must appear literally in the message, and inconsistent output resolves to the safe side.
@@ -59,11 +61,12 @@ Parsing of simple values, validation, authentication, the ±30 % rule (in intege
 ## Testing
 
 ```bash
-npm test    # 515 tests in 21 files, no API key or network needed
+npm test    # 538 tests in 27 files, no API key or network needed
 ```
 
-- **Verified:** the deterministic tests (latest run: 515 passed, 0 skipped, mocked clients), backend typecheck, frontend lint and build, and `npm audit` (no findings at the last check).
-- **Not measured:** how well the real model routes questions with the current FAQ catalog. The paid evals (`npm run eval:faq`, `npm run eval:faq:hard`) exist but have no recorded results. See [docs/evaluation.md](docs/evaluation.md).
+- **Verified:** the deterministic tests (latest run: 538 passed, 0 skipped, mocked clients), backend typecheck, frontend lint and build, and `npm audit` (no findings at the last check).
+- **Shared harness:** the workflow tests run conversations through `src/app/testing/conversation.ts`, which fakes only the LLM components.
+- **Not measured:** how well the real model routes questions with the current FAQ catalog, and whether it routes callback requests to `SCHEDULE_CALLBACK`. The paid evals (`npm run eval:faq`, `npm run eval:faq:hard`) exist but have no recorded results, were not re-run after the router prompt changed, and do not cover the callback intent or the per-workflow interpreter schemas. See [docs/evaluation.md](docs/evaluation.md).
 
 ## Quick start
 
@@ -85,9 +88,10 @@ Other commands: `npm run typecheck`; in `frontend/`: `npm run build`, `npm run l
 A demonstration project, not a production system.
 
 - **German only**, including reply texts and the parser's patterns.
-- **In-memory state:** conversations, scheduled changes and idempotency records are lost on restart, not shared between instances, and never expire. Concurrent requests are not serialised.
-- **Scheduled changes never take effect**, callbacks are not sent anywhere, and "one change per quarter" is only stated in the FAQ, not enforced.
+- **In-memory state and services:** conversations, scheduled changes, registered callbacks and idempotency records are lost on restart, not shared between instances, and never expire. Idempotency lives in the services, so they must be created once and outlive the conversations (the server does). Concurrent requests are not serialised.
+- **Scheduled changes never take effect**, callbacks (employee and scheduled) are recorded in memory and not sent anywhere, and "one change per quarter" is only stated in the FAQ, not enforced.
 - **Minimal authentication**, no rate limiting, no API authentication; the server binds to `127.0.0.1` only.
+- **Live routing is unverified:** the `SCHEDULE_CALLBACK` intent and the callback interpreter schema were tested with mocks only.
 - **OpenAI failures** are retried only briefly and only if transient; timed-out requests may still be billed. Reliability is tested with mocks, not against the live API.
 - **Small evaluation** and no frontend tests.
 

@@ -1,5 +1,5 @@
 import type { AccountStatus, ChatResponse, WorkflowSlot } from "../contract/chatApi";
-import type { ChangeAbschlagWorkflow } from "../conversation/state";
+import type { ChangeAbschlagWorkflow, ScheduleCallbackWorkflow } from "../conversation/state";
 import type { ConversationMessage } from "../conversation/history";
 import type { ConversationGenerator } from "../llm/conversation";
 import type { LlmCallContext } from "../llm/reliability";
@@ -26,6 +26,7 @@ import type { EventLogger, LogFields } from "../observability/logger";
  */
 export interface WorkflowStates {
   CHANGE_ABSCHLAG: ChangeAbschlagWorkflow;
+  SCHEDULE_CALLBACK: ScheduleCallbackWorkflow;
 }
 
 export type WorkflowType = keyof WorkflowStates & string;
@@ -116,25 +117,37 @@ export type WorkflowDeps<Services extends object = object> = WorkflowRuntime & S
 export type InterpretationReason = "ambiguous" | "guessed_slot" | "no_values" | "not_slot_shaped";
 
 /**
- * Value type of an interpreter field in the strict output schema. Every field
- * is nullable on the wire (strict structured outputs require all fields).
+ * A slot value field the model may fill. Every field is nullable on the wire
+ * (strict structured outputs require all fields); an enum restricts the model
+ * to the listed values.
  */
-export type InterpreterFieldKind = "string" | "number";
+export type InterpreterField =
+  | { readonly kind: "string" | "number" }
+  | { readonly kind: "enum"; readonly values: readonly [string, ...string[]] };
+
+/** Values a workflow's interpreter proposed, by the workflow's own slot names. Untrusted candidates. */
+export type CandidateValues = Readonly<Record<string, string | number | undefined>>;
 
 /**
- * What one workflow contributes to the interpreter call: its prompt section and
- * the slot values the model may propose. Declarative on purpose, so this layer
- * needs no schema library; the interpreter builds its strict schema from it.
- * Proposed values are untrusted candidates, verified and validated by the
- * workflow like any other.
+ * What one workflow contributes to the one shared interpreter: the
+ * workflow-specific parts of its prompt and the fields of its strict output
+ * schema. Declarative on purpose, so this layer needs no schema library; the
+ * interpreter builds the schema and the prompt from it. Proposed values are
+ * untrusted candidates, verified and validated by the workflow like any other.
  */
-export type InterpreterSpec<Candidates> = {
-  /** Workflow-specific part of the prompt, appended to the shared interpreter rules. */
-  readonly instructions: string;
-  /** Slot value fields the model may fill, by name. */
-  readonly fields: Readonly<Record<string, InterpreterFieldKind>>;
-  /** Raw nullable model values to candidates; keeps only fields of this workflow and drops nulls. */
-  readonly toCandidates: (raw: Readonly<Record<string, string | number | null>>) => Candidates;
+export type InterpreterSpec = {
+  /** What the customer is doing and what the application asked for: the workflow-specific opening of the prompt. */
+  readonly situation: string;
+  /** Prompt lines describing the SLOT_VALUES kind. */
+  readonly slotValues: readonly string[];
+  /** What CANCEL means in this workflow. */
+  readonly cancel: string;
+  /** Prompt lines describing this workflow's fields, in the "Fields:" section. */
+  readonly fieldNotes: readonly string[];
+  /** Fields the model may fill, by name on the wire. */
+  readonly fields: Readonly<Record<string, InterpreterField>>;
+  /** Maps the non-null model values (by wire name) to this workflow's candidate names. */
+  readonly toCandidates: (raw: Readonly<Record<string, string | number>>) => CandidateValues;
 };
 
 /**
@@ -152,6 +165,11 @@ export type InterpreterContextBase<T extends string = WorkflowType> = {
   readonly recentConversation: readonly ConversationMessage[];
 };
 
+/** The context the interpreter receives: the base fields plus whatever non-sensitive fields the workflow adds. */
+export type InterpreterContext<T extends string = string> = InterpreterContextBase<T> & {
+  readonly [field: string]: unknown;
+};
+
 /** Input for creating a workflow after the entry router proposed it. */
 export type WorkflowStart = {
   readonly operationId: string;
@@ -164,11 +182,11 @@ export type WorkflowStart = {
  * One turn's input to `advance`: what the parser and the interpreter produced,
  * and the flags that keep an unresolved turn from authenticating or executing.
  */
-export type WorkflowTurn<Candidates, Parsed> = {
+export type WorkflowTurn<Parsed> = {
   readonly message: string;
   readonly parsed: Parsed;
   /** Values proposed by the interpreter; null when it was not consulted. */
-  readonly interpreted: Candidates | null;
+  readonly interpreted: CandidateValues | null;
   readonly routerHint: number | null;
   /** This message put the workflow on hold (acknowledged while values are still missing). */
   readonly deferredNow: boolean;
@@ -179,22 +197,23 @@ export type WorkflowTurn<Candidates, Parsed> = {
 };
 
 /**
- * What a workflow provides to the (future) engine. The engine owns the
+ * What a workflow provides to the engine. The engine owns the
  * conversation protocol (cancel, hold and resume cues, interpretation and its
  * degradation, interruptions); the workflow owns its slots, validation,
  * execution and reply text. No member requires authentication.
  */
 export interface WorkflowDefinition<
   W extends WorkflowBase<string>,
-  Candidates = unknown,
   Parsed = unknown,
   Services extends object = object,
 > {
   readonly type: W["type"];
   /** How the entry router recognises this workflow. */
   readonly routing: { readonly intent: string; readonly description: string };
-  /** Workflow-specific interpreter prompt and fields; omitted while the interpreter uses its built-in prompt. */
-  readonly interpreter?: InterpreterSpec<Candidates>;
+  /** Fixed replies the engine sends on the workflow's behalf. */
+  readonly replies: { readonly cancelled: string; readonly resumed: string; readonly mixedIntent: string };
+  /** The workflow's part of the shared interpreter: prompt sections and output fields. */
+  readonly interpreter: InterpreterSpec;
 
   /** The untrusted numeric value the router proposed for this workflow; omitted if it proposes none. */
   routerHint?(decision: RouteDecision): number | null;
@@ -215,13 +234,13 @@ export interface WorkflowDefinition<
   /** Merges values, authenticates if the workflow does, executes if allowed, and writes the reply. */
   advance(
     workflow: W,
-    turn: WorkflowTurn<Candidates, Parsed>,
+    turn: WorkflowTurn<Parsed>,
     deps: WorkflowDeps<Services>,
     isStart: boolean,
   ): Promise<ChatTurn>;
   /** What is still needed: the next slot as a question or reminder, or the on-hold notice. */
   pending(workflow: W, prefix: string, style: "ask" | "resume"): ChatResponse;
-  contextFor(workflow: W, history: readonly ConversationMessage[]): InterpreterContextBase<W["type"]>;
+  contextFor(workflow: W, history: readonly ConversationMessage[]): InterpreterContext<W["type"]>;
   /** Values held right now that must stay out of text sent to the general conversation model. */
   secrets(workflow: W): readonly string[];
   /** Non-sensitive fields for logs: slot names and flags, never values. */

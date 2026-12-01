@@ -1,21 +1,29 @@
-import type { AccountStatus, ChatResponse, WorkflowSlot } from "../contract/chatApi";
+import type { AccountStatus, ChatResponse } from "../contract/chatApi";
 import type { ConversationMessage } from "../conversation/history";
 import {
   IDLE,
   knownCredentialValues,
   missingSlots,
+  type AbschlagSlot,
   type ChangeAbschlagWorkflow,
   type ConversationState,
 } from "../conversation/state";
 import { isSameAbschlagAmount } from "../domain/abschlag";
 import type { Customer } from "../domain/customer";
-import type { WorkflowContext } from "../llm/workflowInterpreter";
 import type { EventLogger } from "../observability/logger";
 import { authenticateStep, initialCredentials, MAX_AUTH_ATTEMPTS } from "../workflow/credentials";
 import { executionCue } from "../workflow/cues";
 import { continueWorkflow, remindWorkflow, startWorkflow } from "../workflow/engine";
-import type { ChatTurn, InterpretationReason, WorkflowDefinition, WorkflowDeps } from "../workflow/types";
+import type {
+  CandidateValues,
+  ChatTurn,
+  InterpretationReason,
+  InterpreterContextBase,
+  WorkflowDefinition,
+  WorkflowDeps,
+} from "../workflow/types";
 import { executeAuthenticatedAbschlagChange } from "./abschlagChange";
+import { abschlagInterpreterSpec } from "./abschlagInterpreter";
 import type { AbschlagService } from "./abschlagService";
 import { collectCandidates, mergeCandidates, reclassifyCredential, type TurnInput } from "./slotCollection";
 import {
@@ -78,7 +86,7 @@ const verifiedAccount = (
  * The slot the workflow asks for next, or null when everything is collected.
  * An active workflow misses at least one slot unless execution is on hold.
  */
-const nextSlot = (workflow: ChangeAbschlagWorkflow): WorkflowSlot | null =>
+const nextSlot = (workflow: ChangeAbschlagWorkflow): AbschlagSlot | null =>
   missingSlots(workflow)[0] ?? null;
 
 /**
@@ -108,7 +116,6 @@ function pendingResponse(
 
 export const abschlagWorkflow: WorkflowDefinition<
   ChangeAbschlagWorkflow,
-  SlotCandidates,
   AbschlagParsed,
   AbschlagServices
 > = {
@@ -117,6 +124,12 @@ export const abschlagWorkflow: WorkflowDefinition<
     intent: "CHANGE_ABSCHLAG",
     description: "The customer wants to change (set, raise, lower) their monthly Abschlag.",
   },
+  replies: {
+    cancelled: WORKFLOW_MESSAGES.cancelled,
+    resumed: WORKFLOW_MESSAGES.resumed,
+    mixedIntent: WORKFLOW_MESSAGES.mixedIntent,
+  },
+  interpreter: abschlagInterpreterSpec,
   routerHint: (decision) => (decision.intent === "CHANGE_ABSCHLAG" ? decision.requestedAmount : null),
   create: ({ operationId, message }) => ({
     type: "CHANGE_ABSCHLAG",
@@ -159,7 +172,7 @@ export const abschlagWorkflow: WorkflowDefinition<
       turn.message,
       {
         extraction: turn.parsed.extraction,
-        interpreted: turn.interpreted,
+        interpreted: toSlotCandidates(turn.interpreted),
         proposedAmount: turn.routerHint,
         deferredNow: turn.deferredNow,
         interpretationUnavailable: turn.interpretationUnavailable,
@@ -244,10 +257,29 @@ function reasonFor(
   return isUnambiguousSlotInput(message, extraction) ? null : "not_slot_shaped";
 }
 
+/** Narrows the interpreter's values to the Abschlag slots, keeping only values of the right type. */
+function toSlotCandidates(values: CandidateValues | null): SlotCandidates | null {
+  if (values === null) return null;
+  const { amount, kundennummer, plz } = values;
+  return {
+    ...(typeof amount === "number" ? { amount } : {}),
+    ...(typeof kundennummer === "string" ? { kundennummer } : {}),
+    ...(typeof plz === "string" ? { plz } : {}),
+  };
+}
+
 function withoutAmount(candidates: SlotCandidates): SlotCandidates {
   const { amount: _amount, ...rest } = candidates;
   return rest;
 }
+
+/** What the interpreter receives for this workflow, on top of the generic fields. */
+export type AbschlagContext = InterpreterContextBase<"CHANGE_ABSCHLAG"> & {
+  /** Not sensitive; lets the model recognise a correction of the amount. */
+  readonly requestedAmount: number | null;
+  readonly collected: readonly ("kundennummer" | "plz")[];
+  readonly authenticated: boolean;
+};
 
 /**
  * The only view of the workflow the model receives: slot names and flags,
@@ -257,7 +289,7 @@ function withoutAmount(candidates: SlotCandidates): SlotCandidates {
 export function toWorkflowContext(
   workflow: ChangeAbschlagWorkflow,
   history: readonly ConversationMessage[],
-): WorkflowContext {
+): AbschlagContext {
   const { credentials } = workflow;
   const collected =
     credentials.status === "collecting"

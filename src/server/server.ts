@@ -9,6 +9,7 @@ import {
   createInMemoryAbschlagService,
   type AbschlagService,
 } from "../app/abschlagService";
+import { createInMemoryCallbackService, type CallbackService } from "../app/callbackService";
 import { handleChatMessage } from "../app/chat";
 import { createWorkflowRegistry } from "../app/workflows";
 import type { ChatApiResponse } from "../contract/chatApi";
@@ -106,6 +107,7 @@ function parseChatRequest(raw: string): ChatRequest {
 export type ChatServerDependencies = {
   readonly route?: Router;
   readonly abschlag?: AbschlagService;
+  readonly callback?: CallbackService;
   /** Context-aware LLM interpreter for unresolved workflow messages; `null` disables it. */
   readonly interpret?: WorkflowInterpreter | null;
   /** General conversation generator; `null` disables it (general questions get the fixed fallback). */
@@ -117,6 +119,7 @@ export type ChatServerDependencies = {
 type ResolvedDependencies = {
   readonly route: Router;
   readonly abschlag: AbschlagService;
+  readonly callback: CallbackService;
   readonly workflows: WorkflowRegistry;
   readonly interpret: WorkflowInterpreter | null;
   readonly converse: ConversationGenerator | null;
@@ -151,7 +154,7 @@ async function loadConversation(
 async function handleChat(
   req: IncomingMessage,
   res: ServerResponse,
-  { route, abschlag, workflows, interpret, converse, store, newOperationId }: ResolvedDependencies,
+  { route, abschlag, callback, workflows, interpret, converse, store, newOperationId }: ResolvedDependencies,
 ): Promise<void> {
   const requestId = randomUUID();
   let log: EventLogger = createRequestLogger(requestId);
@@ -189,6 +192,7 @@ async function handleChat(
       {
         route,
         abschlag,
+        callback,
         workflows,
         newOperationId,
         log,
@@ -236,13 +240,15 @@ async function handleChat(
  */
 export function createChatServer(dependencies: ChatServerDependencies = {}): Server {
   const abschlag = dependencies.abschlag ?? createInMemoryAbschlagService();
+  const callback = dependencies.callback ?? createInMemoryCallbackService();
   const resolved: ResolvedDependencies = {
     route: dependencies.route ?? ((message, call, history) => routeMessage(message, undefined, call, history)),
     abschlag,
-    workflows: createWorkflowRegistry({ abschlag }),
+    callback,
+    workflows: createWorkflowRegistry({ abschlag, callback }),
     interpret:
       dependencies.interpret === undefined
-        ? (message, context, call) => interpretWorkflowTurn(message, context, undefined, call)
+        ? (message, context, call, spec) => interpretWorkflowTurn(message, context, spec, undefined, call)
         : dependencies.interpret,
     converse:
       dependencies.converse === undefined
