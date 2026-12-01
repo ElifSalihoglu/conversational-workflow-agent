@@ -1,5 +1,5 @@
 import type { ChatResponse } from "../contract/chatApi";
-import { appendGeneralExchange, type ConversationMessage } from "../conversation/history";
+import { redactChatContext, type ConversationMessage, type GeneralExchange } from "../conversation/history";
 import { sanitizeForGeneration } from "../conversation/sanitize";
 import type { ConversationGenerator } from "../llm/conversation";
 import { isDegradable, llmErrorCategory, type LlmCallContext } from "../llm/reliability";
@@ -15,6 +15,8 @@ import { isAccountSpecific, outputViolation } from "./conversationGuard";
 export type GeneralTurnInput = {
   readonly converse: ConversationGenerator | undefined;
   readonly chatContext: readonly ConversationMessage[];
+  /** Untrusted recap of older general turns; redacted again before it is sent. */
+  readonly summary?: string | undefined;
   readonly log: EventLogger;
   readonly llm?: LlmCallContext | undefined;
   /** Fixed reply when nothing can be answered (declined, blocked, not configured). */
@@ -29,12 +31,12 @@ export type GeneralTurnInput = {
 
 export type GeneralTurnResult = {
   readonly response: ChatResponse;
-  /** The updated generator context; set only when a generated answer was shown. */
-  readonly chatContext?: readonly ConversationMessage[];
+  /** Set only when a generated answer was shown; the caller appends it to the stored context. */
+  readonly generalExchange?: GeneralExchange;
 };
 
 export async function answerGeneral(message: string, input: GeneralTurnInput): Promise<GeneralTurnResult> {
-  const { converse, chatContext, log, llm, declineReply, unavailableReply, resume, secrets = [] } = input;
+  const { converse, chatContext, summary = "", log, llm, declineReply, unavailableReply, resume, secrets = [] } = input;
   const suffix = resume === undefined ? "" : `\n\n${resume}`;
   const start = performance.now();
   const sanitized = sanitizeForGeneration(message, secrets);
@@ -63,7 +65,11 @@ export async function answerGeneral(message: string, input: GeneralTurnInput): P
   let generated;
   try {
     generated = await converse(
-      { message: sanitized.text, context: chatContext.map((m) => ({ ...m, content: sanitizeForGeneration(m.content, secrets).text })) },
+      {
+        message: sanitized.text,
+        context: redactChatContext(chatContext, secrets),
+        ...(summary === "" ? {} : { summary: sanitizeForGeneration(summary, secrets).text }),
+      },
       llm,
     );
   } catch (error) {
@@ -94,6 +100,6 @@ export async function answerGeneral(message: string, input: GeneralTurnInput): P
   done("answered");
   return {
     response: { type: "general", reply: `${generated.reply}${suffix}` },
-    chatContext: appendGeneralExchange(chatContext, message, generated.reply, secrets),
+    generalExchange: { userMessage: message, assistantReply: generated.reply },
   };
 }

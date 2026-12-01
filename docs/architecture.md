@@ -9,7 +9,7 @@ See also: [workflow](workflow.md), [security](security.md), [evaluation](evaluat
 ```mermaid
 flowchart TD
     UI["React frontend<br/>(frontend/)"] -->|"POST /api/chat<br/>{ message, conversationId }"| API["HTTP API<br/>src/server"]
-    API <-->|"state + history<br/>per conversationId"| Store[("Conversation store<br/>in memory")]
+    API <-->|"state + memory<br/>per conversationId"| Store[("Conversation store<br/>in memory")]
     API --> Orch["Orchestrator<br/>src/app/chat.ts"]
 
     Orch -->|"exact small talk"| Fixed["Fixed reply"]
@@ -58,10 +58,10 @@ Each arrow means "imports from".
 | `src/app/abschlagService.ts` | Side-effect boundary with idempotency per `operationId` (in memory) | nothing |
 | `src/llm/reliability.ts` | `OPENAI_*` timeout and retry settings, failure classification, the bounded retry loop with its deadline, and the per-turn LLM context | `openai` (error classes), logger type |
 | `src/llm/openai.ts` | OpenAI client (SDK retries off), `OPENAI_MODEL`, and the structured-output request both LLM components make, run under `reliability.ts` | `openai`, `zod`, `reliability.ts` |
-| `src/llm/router.ts`, `src/llm/workflowInterpreter.ts`, `src/llm/conversation.ts` | Prompt, schema and normalisation of one LLM component each, with their own error class. `conversation.ts` is the general conversation generator | `llm/openai.ts`, FAQ catalog (router and interpreter only) |
+| `src/llm/router.ts`, `src/llm/workflowInterpreter.ts`, `src/llm/conversation.ts`, `src/llm/summarizer.ts` | Prompt, schema and normalisation of one LLM component each, with their own error class. `conversation.ts` is the general conversation generator, `summarizer.ts` the rolling-summary component | `llm/openai.ts`, FAQ catalog (router and interpreter only) |
 | `src/app/generalConversation.ts` | One general turn: sanitize, account-specific check, generate, output guard, fixed fallback. Never touches workflow state | `conversationGuard.ts`, `conversation/sanitize.ts`, `llm/conversation.ts` |
 | `src/app/conversationGuard.ts` | Narrow phrase checks: account/provider-specific wording, replies that solicit credentials or speak for the provider, resume cue, transactional signal in a general message | `slots.ts` |
-| `src/conversation/` | Workflow state types (Abschlag, callback), bounded digit-masked history, the generator's separate redacted context, redaction (`sanitize.ts`), conversation store | `contract` |
+| `src/conversation/` | Workflow state types (Abschlag, callback), bounded redacted history and general context, context selection with token budgets (`history.ts`), rolling summary logic (`summarization.ts`), redaction (`sanitize.ts`), conversation store | `contract`, `llm/` types |
 | `src/observability/logger.ts` | JSON event logger restricted to primitive values | nothing |
 | `src/server/` | HTTP API, request validation, request/conversation/operation correlation. Creates the services and the registry once | everything above |
 | `src/app/testing/conversation.ts` | Test-only harness (not part of the runtime): runs a conversation through `handleChatMessage` like the server does and records calls, events and effects; only the LLM components are faked | the orchestrator |
@@ -141,21 +141,42 @@ All LLM calls go through `src/llm/reliability.ts`. The SDK's own retries are swi
 
 ## Conversation state and context
 
-The server issues the `conversationId`. Unknown or malformed IDs start a new conversation, and client-chosen IDs are never adopted. Each conversation stores three separate things:
+The server issues the `conversationId`. Unknown or malformed IDs start a new conversation, and client-chosen IDs are never adopted. A conversation record (`src/conversation/store.ts`) holds five separate parts:
 
-| | Workflow state | Conversation history | General context (`chatContext`) |
+| Part | Content | Written by | Read by |
 |---|---|---|---|
-| Role | What the system believes and may act on | Helps the router and interpreter interpret the next message | Helps the generator answer follow-ups |
-| Content | The workflow's collected slots (Abschlag: requested amount; callback: topic and window), credentials until the authentication attempt, authenticated customer ID, failed attempts, execution-hold flag, `operationId` | Last 6 messages (3 exchanges) with **digits masked as `#`** | Last 6 messages of **general turns only**, redacted by context |
-| Written by | Workflow code only | Server, after each successful turn | Server, only after a shown generated answer |
-| Read by | Workflow code | Router and interpreter, as untrusted context | Generator only |
+| `state` | The workflow's collected slots, credentials until the authentication attempt, authenticated customer ID, failed attempts, execution-hold flag, `operationId`. The only authoritative part | Workflow code only | Workflow code |
+| `history` | Last 6 messages (3 exchanges) of **all** turns, redacted, remaining digits masked as `#` | Server, after each successful turn | Router and interpreter, as untrusted context |
+| `chatContext` | Last 6 messages of **general turns only**, redacted; quantities and years are kept | Server, only after a shown generated answer | Generator |
+| `pendingSummary` | General messages pushed out of `chatContext` that are not summarized yet: at most 6, complete exchanges | Server (eviction) | Generator |
+| `summary` | Rolling recap of older general turns, at most 600 characters | Server, after a summarization | Generator only |
 
 > Conversation context helps determine what the user means; workflow state determines what the system believes and may execute.
 
-- **Narrow model view:** the interpreter receives the workflow's `contextFor` view (Abschlag: `toWorkflowContext`): the slot being asked for, the workflow's non-sensitive slot values (the requested amount, or topic and window), which credentials are collected (names only, never values), whether the customer is authenticated, and the masked history. The masked history can never supply a Kundennummer, PLZ or amount.
-- **Generator view.** The generator gets the current message and the general context, both passed through `sanitizeForGeneration` (`src/conversation/sanitize.ts`). Values the workflow already knows (collected Kundennummer and PLZ, the authenticated customer id) are removed wherever they occur, labelled or not, as whole tokens, in the message and in the stored context (at send time and at store time). Other redaction is context-aware instead of masking every digit: values after identifier labels (Kundennummer, PLZ, IBAN, passwort, …), IBANs, e-mail addresses and long bare digit runs without a unit are replaced by `[entfernt]`, while quantities, years, dates, amounts and units ("400 Watt", "2024", "12.05.2024", "3000 Euro") are kept so follow-ups still work. It never sees workflow state, workflow prompts, FAQ text or the masked history. The context is in memory only and ends with the conversation: there is no long-term memory.
-- **State is saved only after a successful turn.** On an error the previous state and history stay, so a retried request behaves like the first attempt.
-- **After a workflow ends**, state returns to idle and the bounded history stays. The router receives the masked history only to resolve follow-up references.
+**Write.** After a successful turn, `server.ts` saves the new state, appends the exchange to the *stored* `history` and general memory (`appendGeneralMemory`, `src/conversation/summarization.ts`), and redacts everything kept again with the credentials of the previous **and** the resulting workflow state. Nothing is saved when a turn fails, so a retried request behaves like the first attempt. Writes always build on the stored record, never on a selected view, so a context limit or budget can never truncate stored memory.
+
+**Select.** `selectContext` (`src/conversation/history.ts`) is the one place that decides what each component sees. It redacts on read with the credentials known before the turn, cuts to the message limit, then to a token budget estimated as `ceil(chars / 3)` after redaction. It is pure: stored memory is never changed.
+
+| Component | Receives | Messages | Budget (est. tokens) |
+|---|---|---|---|
+| Router | `history` | 6 | 300 |
+| Interpreter | `history`, plus the workflow's own `contextFor` view (slot names and non-sensitive values, never credentials) | 6 | 300 |
+| Generator | `summary`, `pendingSummary`, `chatContext` | 6 recent | 1200, shared |
+| Parsers, validators, authentication, execution cues | nothing from memory | – | – |
+
+- **Generator budget.** The summary is reserved first (at most about 200 tokens), recent messages get the rest, and pending messages are added last, newest first, and only if every recent message was kept whole, so there is no gap between pending and recent. An oversized newest message is cut with "…" rather than dropped. Dropping oldest first can still leave a gap between the summary and the recent messages when the budget is tight.
+- **Budgets bound the memory part of a request only**, not the prompt, the current message or the workflow context. Counts, estimated tokens and dropped messages are logged as `chat.context`, never content.
+- **Workflow isolation.** Memory is untrusted context. No parser, validator, authentication step or execution cue reads it, a stored summary reaches the generator only, and a hostile history or summary cannot authenticate or change state. What is removed from what the model sees, and why: [security](security.md#what-the-general-conversation-model-receives).
+- **Narrow interpreter view.** The interpreter receives the slot being asked for, the workflow's non-sensitive slot values, which credentials are collected (names only) and the masked history. The masked history can never supply a Kundennummer, PLZ or amount.
+
+**Rolling summary** (`src/conversation/summarization.ts`, LLM call in `src/llm/summarizer.ts`, built on the shared request and reliability layer):
+
+- **Trigger.** Each general turn that shows an answer may push the oldest messages out of `chatContext` into `pendingSummary`. When 6 messages (3 exchanges) are waiting, the summarizer merges them with the previous summary into a new one of at most 600 characters. Its input is redacted; its output is redacted, passed through the same output guard as generated answers and cut to 600 characters before it is stored.
+- **Deadline.** It runs inline after the answer, inside the turn's shared deadline, and is skipped when less than 3 s of it is left.
+- **Failure.** Any error, rejected output or skip leaves `summary` and `pendingSummary` unchanged. Pending messages are capped at 6, dropping the oldest complete exchange on overflow, and the next eligible general turn tries again. A summarizer failure never fails the turn (even a configuration or quota error; it is logged). The `conversation.summary` event records outcome, failure category and counts only.
+- **Default.** The real summarizer is wired only together with the real generator; a custom generator (every test double) gets none unless one is passed.
+
+**After a workflow ends**, state returns to idle and the bounded memory stays. Memory is in process only and ends with the process: there is no long-term memory.
 
 ## Observability
 
@@ -178,7 +199,7 @@ This is a demonstration project, not a production system.
 
 - **German only:** reply texts, the parser's patterns and the prompts' examples are German.
 - **In-memory state:** conversations, scheduled changes, registered callbacks and idempotency records are lost on restart, are not shared between instances, and conversations never expire.
-- **No transactions or locking:** concurrent requests for the same conversation or customer are not serialised, and "read pending, decide, apply" is not atomic.
+- **No transactions or locking:** concurrent requests for the same conversation or customer are not serialised, and "read pending, decide, apply" is not atomic. The summarizer call runs before the record is saved and can take seconds, which widens this window: two overlapping requests can lose an exchange or roll the summary back.
 - **Scheduled changes never take effect:** nothing makes a scheduled amount current, and customer data is two static fictional fixtures.
 - **Callbacks are recorded in memory only,** with no CRM or ticketing integration: both the employee callback of the Abschlag workflow and the scheduled callbacks of `SCHEDULE_CALLBACK`. Idempotency lives in the services, so they must be created once and outlive the conversations. The server does this, and `createWorkflowRegistry` requires them.
 - **Live routing is unverified:** the entry router has a `SCHEDULE_CALLBACK` intent and the interpreter builds a schema per workflow, but only mocked tests ran. Callback routing and the callback interpreter were not evaluated against the real model, and the paid FAQ evals were not re-run after the router prompt changed.
@@ -186,4 +207,10 @@ This is a demonstration project, not a production system.
 - **OpenAI failures:** transient ones are retried within the turn budget, but a router failure still ends the turn with an error (HTTP 503 or 500). The 503 response has no `Retry-After` header. A timed-out request may still be billed upstream, and a client disconnect does not cancel the turn. Worst case, a turn waits about `OPENAI_TOTAL_TIMEOUT_MS` (20 s by default) for the LLM, not per call. The real API's error behaviour (429, 5xx, timeouts), the refusal response shape and the availability of token usage are taken from the SDK's types and covered by mocked tests only; they have not been observed against the live API.
 - **Parser coverage:** amounts in words ("neunzig") and thousands separators ("1.200") are not parsed, so the agent asks again. Relative changes ("um 10 Euro senken") are rejected on purpose. A message that mixes a FAQ question with a labelled value is handled as the value only.
 - **General conversation:** the router and interpreter decide whether a question is general or provider-specific, and the checks behind them are phrase-based heuristics, so a provider-specific question phrased unusually can reach the generator, and an unusual general question can be declined. Redaction does not recognise a short unlabelled number (for example a 3-digit customer number written without a label) in a general message. The generator's quality and its adherence to the boundaries are unmeasured against the real model. Generated replies follow the customer's language while fixed texts are German.
+- **Conversation memory:**
+  - *Repeated summarizer failures:* after a failure or rejection the pending messages stay at 6, so every later general turn retries the summarizer inline. During an outage or a repeated rejection by the output guard that is one more paid call per general turn and up to the rest of the turn deadline of added latency, with no backoff or failure counter. If summarization is skipped for time again and again, the oldest pending exchanges are eventually dropped (each skip is logged).
+  - *Summary quality is unmeasured:* the summarizer prompt has never run against the real model. Output over 600 characters is cut, possibly mid-sentence. Injected instructions in a general message can persist in the summary beyond the 6-message window; the effect is limited to the generator's text, which still passes the output guard, and the summary never reaches routing or workflow code.
+  - *Views can have gaps:* with a tight budget the generator can miss pending or older recent messages while the summary stays. Storage keeps everything.
+  - *Budgets are estimates* (`chars / 3`, no tokenizer) for the memory part only.
+  - *Coverage gaps:* see [evaluation](evaluation.md#what-is-verified-and-what-is-not).
 - Security-related limitations (authentication strength, rate limiting, exposure) are in [security](security.md).

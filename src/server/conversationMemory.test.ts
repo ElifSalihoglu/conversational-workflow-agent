@@ -7,13 +7,15 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { after, afterEach, before, beforeEach, describe, it, mock } from "node:test";
 import { createInMemoryAbschlagService } from "../app/abschlagService";
-import { MAX_HISTORY_MESSAGES } from "../conversation/history";
+import { CONTEXT_TOKEN_BUDGETS, MAX_HISTORY_MESSAGES, appendGeneralExchange, estimateTokens, type ConversationMessage } from "../conversation/history";
 import { createInMemoryConversationStore } from "../conversation/store";
 import type { Router } from "../llm/router";
 import type { WorkflowContext, WorkflowInterpreter } from "../llm/workflowInterpreter";
 import { createChatServer } from "./server";
 
-const route: Router = async (message) => {
+const routerHistories: (readonly ConversationMessage[])[] = [];
+const route: Router = async (message, _call, history) => {
+  routerHistories.push(history ?? []);
   if (message.includes("ändern")) return { intent: "CHANGE_ABSCHLAG", requestedAmount: null };
   if (message.includes("oft")) return { intent: "FAQ", faqId: "abschlag-change-frequency" };
   return { intent: "UNSUPPORTED" };
@@ -42,6 +44,7 @@ describe("conversation memory over HTTP", () => {
   });
   beforeEach(() => {
     contexts.length = 0;
+    routerHistories.length = 0;
     rawLogs = [];
     mock.method(console, "log", (line: unknown) => rawLogs.push(String(line)));
     mock.method(console, "error", (line: unknown) => rawLogs.push(String(line)));
@@ -114,6 +117,37 @@ describe("conversation memory over HTTP", () => {
     assert.equal(record?.history.length, MAX_HISTORY_MESSAGES);
     assert.equal(contexts.at(-1)?.recentConversation.length, MAX_HISTORY_MESSAGES);
     assert.ok(!JSON.stringify(record?.history).match(/\d/), "no digits in stored history");
+  });
+
+  it("never stores e-mail addresses, IBANs or labelled passwords in the history", async () => {
+    const id = idOf(await send("Wie oft kann ich wechseln? Mail max@example.com, IBAN DE89 3704 0044 0532 0130 00, Passwort geheim99"));
+    const stored = JSON.stringify((await store.get(id))?.history);
+    assert.ok(!/max@example|DE89|geheim|\d/.test(stored), stored);
+  });
+
+  it("re-redacts retained general context when a credential becomes known, and keeps quantities", () => {
+    const context = appendGeneralExchange([], "Meine Nummer ist ABC-77, ich habe 400 Watt", "Ok", []);
+    const later = appendGeneralExchange(context, "Weiter", "Gern", ["ABC-77"]);
+    assert.ok(!JSON.stringify(later).includes("ABC-77"));
+    assert.ok(JSON.stringify(later).includes("400 Watt"));
+  });
+
+  it("budgets what the router receives without truncating or changing the stored history", async () => {
+    const long = "wort ".repeat(160).trim(); // 799 characters, about 267 estimated tokens
+    const id = idOf(await send(long));
+    for (let i = 0; i < 3; i += 1) await send(long, id);
+
+    const seen = routerHistories.at(-1) ?? [];
+    const tokens = seen.reduce((sum, m) => sum + estimateTokens(m.content), 0);
+    assert.ok(seen.length > 0 && seen.length < MAX_HISTORY_MESSAGES, "the oldest messages were dropped");
+    assert.ok(tokens <= CONTEXT_TOKEN_BUDGETS.router, `${tokens} estimated tokens`);
+
+    const stored = (await store.get(id))?.history ?? [];
+    assert.equal(stored.length, MAX_HISTORY_MESSAGES, "storage keeps its own bound");
+    assert.ok(stored.filter((m) => m.role === "user").every((m) => m.content === long), "stored messages are complete");
+    const logged = rawLogs.filter((l) => l.includes('"event":"chat.context"')).at(-1) ?? "";
+    assert.match(logged, /"routerDropped":\d+/);
+    assert.ok(!logged.includes("wort"), "counts only");
   });
 
   it("never logs the message text or history", async () => {

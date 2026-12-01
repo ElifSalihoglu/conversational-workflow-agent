@@ -175,17 +175,17 @@ describe("chat server", () => {
     assert.match(requestId ?? "", /^[0-9a-f-]{36}$/);
     assert.deepEqual(
       logs.map((l) => l.event),
-      ["chat.request", "conversation.route", "chat.response"],
+      ["chat.request", "chat.context", "conversation.route", "chat.response"],
     );
     for (const line of logs) {
       assert.equal(line.requestId, requestId);
     }
     assert.equal(logs[0]?.messageLength, 3);
-    assert.equal(logs[1]?.intent, "FAQ");
-    assert.equal(logs[1]?.faqId, "abschlag-effective-date");
-    assert.equal(typeof logs[1]?.latencyMs, "number");
-    assert.equal(logs[2]?.type, "faq");
-    assert.equal(typeof logs[2]?.durationMs, "number");
+    assert.equal(logs[2]?.intent, "FAQ");
+    assert.equal(logs[2]?.faqId, "abschlag-effective-date");
+    assert.equal(typeof logs[2]?.latencyMs, "number");
+    assert.equal(logs[3]?.type, "faq");
+    assert.equal(typeof logs[3]?.durationMs, "number");
   });
 
   it("uses a different requestId for each request", async () => {

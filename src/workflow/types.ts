@@ -1,6 +1,6 @@
 import type { AccountStatus, ChatResponse, WorkflowSlot } from "../contract/chatApi";
 import type { ChangeAbschlagWorkflow, ScheduleCallbackWorkflow } from "../conversation/state";
-import type { ConversationMessage } from "../conversation/history";
+import type { ConversationMessage, GeneralExchange } from "../conversation/history";
 import type { ConversationGenerator } from "../llm/conversation";
 import type { LlmCallContext } from "../llm/reliability";
 import type { RouteDecision } from "../llm/router";
@@ -93,8 +93,8 @@ export type ChatTurn = {
   readonly state: ConversationState;
   /** Set only when this turn changes the verification status shown to the client. */
   readonly account?: AccountStatus;
-  /** Set only when a generated general answer was shown: the generator's updated context. */
-  readonly chatContext?: readonly ConversationMessage[];
+  /** Set only when a generated general answer was shown: the exchange for the caller to append to the stored context. */
+  readonly generalExchange?: GeneralExchange;
 };
 
 /** What every workflow turn may use, independent of the workflow's own services. */
@@ -108,6 +108,8 @@ export type WorkflowRuntime = {
   readonly converse?: ConversationGenerator;
   /** The generator's own short context (general turns only, redacted). */
   readonly chatContext?: readonly ConversationMessage[];
+  /** Untrusted recap of older general turns, for the generator only. */
+  readonly chatSummary?: string;
 };
 
 /** Runtime plus the workflow's own side-effect services (`{}` for none). */

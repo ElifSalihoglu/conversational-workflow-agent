@@ -6,7 +6,7 @@
  * assert on. Only the LLM components are faked, through the options.
  */
 import assert from "node:assert/strict";
-import { appendExchange, type ConversationMessage } from "../../conversation/history";
+import { appendExchange, appendGeneralExchange, selectContext, type ConversationMessage } from "../../conversation/history";
 import { IDLE, type ChangeAbschlagWorkflow, type ConversationState } from "../../conversation/state";
 import type { ConversationGenerator, ConversationInput } from "../../llm/conversation";
 import type { LlmCallContext } from "../../llm/reliability";
@@ -16,6 +16,7 @@ import type { LogFields } from "../../observability/logger";
 import { createInMemoryAbschlagService, type AbschlagService } from "../abschlagService";
 import { createInMemoryCallbackService, type CallbackService } from "../callbackService";
 import { handleChatMessage, type ChatTurn } from "../chat";
+import { handlerFor } from "../../workflow/registry";
 import { createWorkflowRegistry } from "../workflows";
 
 export const changeTo = (requestedAmount: number | null): RouteDecision => ({
@@ -121,6 +122,8 @@ export function createConversation(options: ConversationOptions = {}) {
         }),
   } satisfies Parameters<typeof handleChatMessage>[2];
 
+  const secretsOf = (s: ConversationState) =>
+    s.status === "idle" ? [] : handlerFor(deps.workflows, s.workflow).secrets(s.workflow);
   const turns: ChatTurn[] = [];
   let state: ConversationState = IDLE;
   let history: readonly ConversationMessage[] = [];
@@ -160,11 +163,17 @@ export function createConversation(options: ConversationOptions = {}) {
     },
     /** One turn, threading state, history and context like the server does. */
     async say(message: string): Promise<ChatTurn> {
-      const turn = await handleChatMessage(message, state, deps, history, chatContext);
+      const before = state;
+      const turn = await handleChatMessage(message, state, deps, selectContext({ history, chatContext }));
       turns.push(turn);
       state = turn.state;
       history = appendExchange(history, message, turn.response.reply);
-      chatContext = turn.chatContext ?? chatContext;
+      const ex = turn.generalExchange;
+      if (ex !== undefined) {
+        // Like the server: the exchange is appended to the stored context, redacted with the credentials of both states.
+        const secrets = [...secretsOf(before), ...secretsOf(turn.state)];
+        chatContext = appendGeneralExchange(chatContext, ex.userMessage, ex.assistantReply, secrets);
+      }
       return turn;
     },
     async run(messages: readonly string[]) {

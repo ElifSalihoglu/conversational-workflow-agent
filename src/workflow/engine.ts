@@ -172,6 +172,7 @@ ${resume()}`,
         const general = await answerGeneral(message, {
           converse: deps.converse,
           chatContext: deps.chatContext ?? [],
+          summary: deps.chatSummary ?? "",
           log,
           llm: deps.llm,
           declineReply: WORKFLOW_MESSAGES.notInFaq,
@@ -181,7 +182,7 @@ ${resume()}`,
         });
         return {
           ...interruption(definition, workflow, "general", log, general.response),
-          ...(general.chatContext === undefined ? {} : { chatContext: general.chatContext }),
+          ...(general.generalExchange === undefined ? {} : { generalExchange: general.generalExchange }),
         };
       }
       case "UNSUPPORTED":
