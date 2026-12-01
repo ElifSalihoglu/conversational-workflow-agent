@@ -13,6 +13,7 @@ The demo scenario is the monthly advance payment (*Abschlag*): the agent answers
 - **Authentication in code:** exact match, generic failure message, lock after 3 failures.
 - **±30 % rule in code:** inside it the change is scheduled, outside it an employee callback is recorded.
 - **Context handling:** FAQ questions mid-workflow, amount corrections, cancel, and "wait" holds.
+- **Conversation memory:** bounded, redacted history for the router and interpreter; a separate general context with token budgets and a batch rolling summary for the general-conversation generator. Memory is untrusted context and never decides or executes anything ([design](docs/architecture.md#conversation-state-and-context), [privacy](docs/security.md#what-the-general-conversation-model-receives)).
 - **A second workflow, `SCHEDULE_CALLBACK`:** topic (Abschlag, Rechnung, Tarif) and time window (vormittags, nachmittags), with the same authentication and execution rules.
 - **A generic workflow engine:** a workflow is a typed `WorkflowDefinition`; the engine, the registry and the shared authentication are the same for both workflows ([how to add one](docs/workflow.md#adding-a-workflow)).
 - **At-most-once execution** per workflow instance via an `operationId`; small talk without an LLM call.
@@ -61,10 +62,10 @@ Parsing of simple values, validation, authentication, the ±30 % rule (in intege
 ## Testing
 
 ```bash
-npm test    # 538 tests in 27 files, no API key or network needed
+npm test    # 563 tests in 28 files, no API key or network needed
 ```
 
-- **Verified:** the deterministic tests (latest run: 538 passed, 0 skipped, mocked clients), backend typecheck, frontend lint and build, and `npm audit` (no findings at the last check).
+- **Verified:** the deterministic tests (latest run: 563 passed, 0 skipped, mocked clients), backend typecheck, frontend lint and build, and `npm audit` (no findings at the last check).
 - **Shared harness:** the workflow tests run conversations through `src/app/testing/conversation.ts`, which fakes only the LLM components.
 - **Not measured:** how well the real model routes questions with the current FAQ catalog, and whether it routes callback requests to `SCHEDULE_CALLBACK`. The paid evals (`npm run eval:faq`, `npm run eval:faq:hard`) exist but have no recorded results, were not re-run after the router prompt changed, and do not cover the callback intent or the per-workflow interpreter schemas. See [docs/evaluation.md](docs/evaluation.md).
 
@@ -90,6 +91,7 @@ A demonstration project, not a production system.
 - **German only**, including reply texts and the parser's patterns.
 - **In-memory state and services:** conversations, scheduled changes, registered callbacks and idempotency records are lost on restart, not shared between instances, and never expire. Idempotency lives in the services, so they must be created once and outlive the conversations (the server does). Concurrent requests are not serialised.
 - **Scheduled changes never take effect**, callbacks (employee and scheduled) are recorded in memory and not sent anywhere, and "one change per quarter" is only stated in the FAQ, not enforced.
+- **Conversation memory:** a failing summarizer is retried inline on every later general turn (no back-off), a slow summarization widens the lost-update window of the unserialised in-memory store, and summary quality has not been measured against the real model. See [architecture](docs/architecture.md#known-limitations).
 - **Minimal authentication**, no rate limiting, no API authentication; the server binds to `127.0.0.1` only.
 - **Live routing is unverified:** the `SCHEDULE_CALLBACK` intent and the callback interpreter schema were tested with mocks only.
 - **OpenAI failures** are retried only briefly and only if transient; timed-out requests may still be billed. Reliability is tested with mocks, not against the live API.

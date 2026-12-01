@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { getFaqAnswer } from "../data/faq";
-import type { ConversationMessage } from "../conversation/history";
+import type { SelectedContext } from "../conversation/history";
 import { IDLE, type ConversationState } from "../conversation/state";
 import type { ConversationGenerator } from "../llm/conversation";
 import type { Router } from "../llm/router";
 import type { WorkflowInterpreter } from "../llm/workflowInterpreter";
-import { createTurnContext } from "../llm/reliability";
+import { createTurnContext, type LlmCallContext } from "../llm/reliability";
 import { elapsedMs, noopLogger, type EventLogger } from "../observability/logger";
 import { handlerFor, handlerForIntent, type WorkflowRegistry } from "../workflow/registry";
 import type { ChatTurn, WorkflowRuntime } from "../workflow/types";
@@ -29,6 +29,8 @@ export type { ChatTurn } from "../workflow/types";
  */
 export const FAQ_FALLBACK_MESSAGE = `${WORKFLOW_MESSAGES.notInFaq} Ich kann Fragen zu Ihrem Abschlag beantworten, Ihnen helfen, Ihren Abschlag zu ändern, und einen Rückruf für Sie vereinbaren.`;
 
+const NO_CONTEXT: SelectedContext = { router: [], interpreter: [], generator: [], summary: "" };
+
 export type ChatDependencies = WorkflowServices & {
   readonly route: Router;
   /** Workflow handlers; by default built from the workflow services. When given, it supplies them. */
@@ -37,6 +39,8 @@ export type ChatDependencies = WorkflowServices & {
   readonly interpret?: WorkflowInterpreter;
   /** Optional general conversation generator; without it general questions get the fixed fallback. */
   readonly converse?: ConversationGenerator;
+  /** The turn's logger and shared deadline; created here when the caller does not need it (see createTurnContext). */
+  readonly llm?: LlmCallContext;
   /** Generates the operationId for a new workflow; injectable for tests. */
   readonly newOperationId?: () => string;
   readonly log?: EventLogger;
@@ -55,9 +59,9 @@ export type ChatDependencies = WorkflowServices & {
  *   always the approved text. GENERAL goes to the general conversation
  *   generator (no workflow, no customer data); ambiguous mixes are clarified.
  *
- * `state` is the authoritative workflow state; `history` is bounded,
- * untrusted context only; `chatContext` is the generator's separate,
- * redacted context of general turns. Returns the reply and the next state; storing the
+ * `state` is the authoritative workflow state; `context` is the redacted,
+ * bounded memory each component receives (see selectContext): untrusted
+ * context only, the generator's from general turns only. Returns the reply and the next state; storing the
  * state and recording the exchange in the history is the caller's job.
  * Router and service errors are propagated to the caller. So are interpreter
  * errors, except failures that can go away or concern only one message: those
@@ -68,17 +72,17 @@ export async function handleChatMessage(
   message: string,
   state: ConversationState,
   deps: ChatDependencies,
-  history: readonly ConversationMessage[] = [],
-  chatContext: readonly ConversationMessage[] = [],
+  context: SelectedContext = NO_CONTEXT,
 ): Promise<ChatTurn> {
   const { route, interpret, converse, newOperationId = randomUUID, log = noopLogger } = deps;
   const workflows = deps.workflows ?? createWorkflowRegistry(deps);
   // One logger and one time budget for every LLM call of this turn (router, then interpreter).
-  const llm = createTurnContext(log);
+  const llm = deps.llm ?? createTurnContext(log);
   const runtime: WorkflowRuntime = {
     log,
     llm,
-    chatContext,
+    chatContext: context.generator,
+    chatSummary: context.summary,
     ...(interpret ? { interpret } : {}),
     ...(converse ? { converse } : {}),
   };
@@ -93,7 +97,7 @@ export async function handleChatMessage(
         SMALL_TALK_WORKFLOW_ACKNOWLEDGEMENTS[smallTalk],
       );
     }
-    return handlerFor(workflows, state.workflow).continue(state.workflow, message, runtime, history);
+    return handlerFor(workflows, state.workflow).continue(state.workflow, message, runtime, context.interpreter);
   }
 
   if (smallTalk !== null) {
@@ -105,7 +109,7 @@ export async function handleChatMessage(
   }
 
   const start = performance.now();
-  const decision = await route(message, llm, history);
+  const decision = await route(message, llm, context.router);
   const workflowHandler = handlerForIntent(workflows, decision.intent);
   log.info("conversation.route", {
     intent: decision.intent,
@@ -127,7 +131,8 @@ export async function handleChatMessage(
       }
       const general = await answerGeneral(message, {
         converse,
-        chatContext,
+        chatContext: context.generator,
+        summary: context.summary,
         log,
         llm,
         declineReply: FAQ_FALLBACK_MESSAGE,
@@ -136,7 +141,7 @@ export async function handleChatMessage(
       return {
         response: general.response,
         state: IDLE,
-        ...(general.chatContext === undefined ? {} : { chatContext: general.chatContext }),
+        ...(general.generalExchange === undefined ? {} : { generalExchange: general.generalExchange }),
       };
     }
     case "UNCLEAR":
@@ -152,7 +157,7 @@ export async function handleChatMessage(
       return workflowHandler.start(
         { operationId: newOperationId(), message, routerHint: workflowHandler.routerHint(decision) },
         runtime,
-        history,
+        context.interpreter,
       );
     }
   }

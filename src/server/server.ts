@@ -11,10 +11,17 @@ import {
 } from "../app/abschlagService";
 import { createInMemoryCallbackService, type CallbackService } from "../app/callbackService";
 import { handleChatMessage } from "../app/chat";
+import { outputViolation } from "../app/conversationGuard";
 import { createWorkflowRegistry } from "../app/workflows";
 import type { ChatApiResponse } from "../contract/chatApi";
 import { handlerFor, type WorkflowRegistry } from "../workflow/registry";
-import { appendExchange } from "../conversation/history";
+import { appendExchange, contextStats, selectContext } from "../conversation/history";
+import {
+  appendGeneralMemory,
+  redactGeneralMemory,
+  summarizeIfDue,
+  type Summarizer,
+} from "../conversation/summarization";
 import { IDLE, type ConversationState } from "../conversation/state";
 import {
   createInMemoryConversationStore,
@@ -22,7 +29,8 @@ import {
   type ConversationStore,
 } from "../conversation/store";
 import { generateGeneralReply, type ConversationGenerator } from "../llm/conversation";
-import { isTransient, llmErrorCategory } from "../llm/reliability";
+import { createTurnContext, isTransient, llmErrorCategory } from "../llm/reliability";
+import { summarizeConversation } from "../llm/summarizer";
 import { routeMessage, type Router } from "../llm/router";
 import { interpretWorkflowTurn, type WorkflowInterpreter } from "../llm/workflowInterpreter";
 import {
@@ -112,6 +120,11 @@ export type ChatServerDependencies = {
   readonly interpret?: WorkflowInterpreter | null;
   /** General conversation generator; `null` disables it (general questions get the fixed fallback). */
   readonly converse?: ConversationGenerator | null;
+  /**
+   * Summarizer for the general conversation's older turns. By default the real one,
+   * but only together with the real generator; `null` disables summarization.
+   */
+  readonly summarize?: Summarizer | null;
   readonly store?: ConversationStore;
   readonly newOperationId?: () => string;
 };
@@ -123,6 +136,7 @@ type ResolvedDependencies = {
   readonly workflows: WorkflowRegistry;
   readonly interpret: WorkflowInterpreter | null;
   readonly converse: ConversationGenerator | null;
+  readonly summarize: Summarizer | null;
   readonly store: ConversationStore;
   readonly newOperationId: () => string;
 };
@@ -131,6 +145,11 @@ type ResolvedDependencies = {
 function workflowFields(state: ConversationState, workflows: WorkflowRegistry): LogFields {
   if (state.status === "idle") return { conversationStatus: "idle" };
   return { conversationStatus: "active", ...handlerFor(workflows, state.workflow).logFields(state.workflow) };
+}
+
+/** Credential values the workflow holds in this state; none when idle. */
+function workflowSecrets(state: ConversationState, workflows: WorkflowRegistry): readonly string[] {
+  return state.status === "idle" ? [] : handlerFor(workflows, state.workflow).secrets(state.workflow);
 }
 
 /**
@@ -148,13 +167,13 @@ async function loadConversation(
       return { conversationId: requestedId, record, isNew: false };
     }
   }
-  return { conversationId: randomUUID(), record: { state: IDLE, history: [], chatContext: [] }, isNew: true };
+  return { conversationId: randomUUID(), record: { state: IDLE, history: [], chatContext: [], summary: "", pendingSummary: [] }, isNew: true };
 }
 
 async function handleChat(
   req: IncomingMessage,
   res: ServerResponse,
-  { route, abschlag, callback, workflows, interpret, converse, store, newOperationId }: ResolvedDependencies,
+  { route, abschlag, callback, workflows, interpret, converse, summarize, store, newOperationId }: ResolvedDependencies,
 ): Promise<void> {
   const requestId = randomUUID();
   let log: EventLogger = createRequestLogger(requestId);
@@ -176,7 +195,10 @@ async function handleChat(
     }
 
     const { conversationId, record, isNew } = await loadConversation(store, request.conversationId);
-    const { state, history, chatContext } = record;
+    const { state } = record;
+    // What each component sees: redacted on read with the credentials known before the turn.
+    const secretsBefore = workflowSecrets(state, workflows);
+    const context = selectContext(record, secretsBefore);
     // Every following line of this request carries the conversationId.
     log = withFields(log, { conversationId });
 
@@ -186,10 +208,14 @@ async function handleChat(
       newConversation: isNew,
       ...workflowFields(state, workflows),
     });
+    log.info("chat.context", contextStats(record, context));
+    // One deadline for every LLM call of the turn, the summarization after the answer included.
+    const llm = createTurnContext(log);
     const turn = await handleChatMessage(
       request.message,
       state,
       {
+        llm,
         route,
         abschlag,
         callback,
@@ -199,16 +225,34 @@ async function handleChat(
         ...(interpret === null ? {} : { interpret }),
         ...(converse === null ? {} : { converse }),
       },
-      history,
-      chatContext,
+      context,
     );
     // Saved only after the turn succeeded; on error the previous state and
     // history are kept, so a retried turn reuses the same operationId.
+    // Memory is redacted with the credentials of the previous and the resulting state:
+    // a value typed or cleared in this turn is covered either way.
+    const secrets = [...secretsBefore, ...workflowSecrets(turn.state, workflows)];
+    // General memory: a shown answer is appended to the stored context (what it pushes out waits
+    // for the summary), then a due summarization runs within the turn's deadline. It cannot fail the turn.
+    let general =
+      turn.generalExchange === undefined
+        ? redactGeneralMemory(record, secrets)
+        : appendGeneralMemory(record, turn.generalExchange, secrets);
+    if (turn.generalExchange !== undefined) {
+      general = await summarizeIfDue(general, {
+        summarize,
+        call: llm,
+        log,
+        secrets,
+        violates: (text) => outputViolation(text) !== null,
+      });
+    }
     await store.set(conversationId, {
       state: turn.state,
-      history: appendExchange(history, request.message, turn.response.reply),
-      // Only a shown generated answer extends the generator's context.
-      chatContext: turn.chatContext ?? chatContext,
+      history: appendExchange(record.history, request.message, turn.response.reply, secrets),
+      chatContext: general.chatContext,
+      summary: general.summary,
+      pendingSummary: general.pendingSummary,
     });
     log.info("chat.response", {
       type: turn.response.type,
@@ -254,6 +298,13 @@ export function createChatServer(dependencies: ChatServerDependencies = {}): Ser
       dependencies.converse === undefined
         ? (input, call) => generateGeneralReply(input, undefined, call)
         : dependencies.converse,
+    // A custom generator (a test double) does not bring the real summarizer along.
+    summarize:
+      dependencies.summarize !== undefined
+        ? dependencies.summarize
+        : dependencies.converse === undefined
+          ? (input, call) => summarizeConversation(input, undefined, call)
+          : null,
     store: dependencies.store ?? createInMemoryConversationStore(),
     newOperationId: dependencies.newOperationId ?? randomUUID,
   };

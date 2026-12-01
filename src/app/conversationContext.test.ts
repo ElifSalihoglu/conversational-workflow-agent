@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { appendExchange, MAX_HISTORY_MESSAGES, type ConversationMessage } from "../conversation/history";
+import { CONTEXT_TOKEN_BUDGETS, appendExchange, appendGeneralExchange, contextStats, estimateTokens, selectContext, MAX_HISTORY_MESSAGES, type ConversationMessage } from "../conversation/history";
 import { IDLE } from "../conversation/state";
 import { FAQ } from "../data/faq";
 import type { RouteDecision } from "../llm/router";
@@ -94,7 +94,7 @@ describe("conversation awareness: FAQ question during the workflow", () => {
     assert.equal(context.authenticated, false);
     assert.equal(context.recentConversation.length, 4);
     assert.ok(!JSON.stringify(context).includes("48213"), "no Kundennummer in the model context");
-    assert.deepEqual(context.recentConversation[2], { role: "user", content: "#####" });
+    assert.deepEqual(context.recentConversation[2], { role: "user", content: "[entfernt]" });
   });
 
   it("a question outside the FAQ says so and reminds of the missing value", async () => {
@@ -290,9 +290,9 @@ describe("toWorkflowContext", () => {
 });
 
 describe("appendExchange (bounded, digit-masked history)", () => {
-  it("masks digits in both roles", () => {
+  it("redacts identifiers and masks the remaining digits in both roles", () => {
     assert.deepEqual(appendExchange([], "Kundennummer 48213, PLZ 50667", "Ihr Abschlag beträgt 80 €."), [
-      { role: "user", content: "Kundennummer #####, PLZ #####" },
+      { role: "user", content: "Kundennummer [entfernt], PLZ [entfernt]" },
       { role: "assistant", content: "Ihr Abschlag beträgt ## €." },
     ]);
   });
@@ -305,5 +305,141 @@ describe("appendExchange (bounded, digit-masked history)", () => {
     }
     assert.equal(history.length, MAX_HISTORY_MESSAGES);
     assert.equal(history.at(-2)?.content, `Frage ${"x".repeat(49)}`);
+  });
+});
+
+describe("stored general context", () => {
+  it("a shorter generator view never truncates it: the exchange is appended to the stored context", () => {
+    const stored = Array.from({ length: 6 }, (_, i) => ({ role: "user" as const, content: `Alt ${i}` }));
+    const view = selectContext({ history: [], chatContext: stored }).generator.slice(-2); // a smaller generator limit
+    assert.equal(view.length, 2);
+    const next = appendGeneralExchange(stored, "Neu", "Antwort");
+    assert.deepEqual(next.map((m) => m.content), ["Alt 2", "Alt 3", "Alt 4", "Alt 5", "Neu", "Antwort"]);
+  });
+});
+
+describe("selectContext", () => {
+  const say = (role: "user" | "assistant", content: string): ConversationMessage => ({ role, content });
+  // Stored memory as an older record might hold it: not yet redacted.
+  const memory = {
+    history: [say("user", "Mail max@example.com, Kundennummer 48213"), say("assistant", "Ok")],
+    chatContext: [say("user", "Ich habe 400 Watt, Nummer 48213"), say("assistant", "Gern")],
+  };
+
+  it("builds the router and interpreter views from history and the generator view from chatContext", () => {
+    const selected = selectContext(memory, ["48213"]);
+    assert.deepEqual(selected.router, selected.interpreter);
+    assert.equal(selected.router.length, 2);
+    assert.ok(!JSON.stringify(selected.router).includes("400"), "the history views come from history, not from chatContext");
+    assert.ok(JSON.stringify(selected.generator).includes("400 Watt"), "quantities survive for the generator");
+  });
+
+  it("redacts on read: no e-mail, credential or digit reaches the history views; no credential reaches the generator", () => {
+    const selected = selectContext(memory, ["48213"]);
+    assert.ok(!/max@example|\d/.test(JSON.stringify(selected.router)));
+    assert.ok(!JSON.stringify(selected.generator).includes("48213"));
+  });
+
+  it("cuts each view to its own limit, keeping the newest messages, and leaves the stored memory unchanged", () => {
+    const long = Array.from({ length: 10 }, (_, i) => say("user", `Nachricht ${String.fromCharCode(97 + i)}`));
+    const selected = selectContext({ history: long, chatContext: long });
+    for (const view of [selected.router, selected.interpreter, selected.generator]) {
+      assert.equal(view.length, 6);
+      assert.equal(view.at(-1)?.content, "Nachricht j");
+    }
+    assert.equal(long.length, 10);
+  });
+
+  describe("generator budget shared by summary, pending and recent messages", () => {
+    const m = (chars: number, label: string, role: "user" | "assistant" = "user"): ConversationMessage => ({
+      role,
+      content: label.repeat(chars),
+    });
+    const recent3 = [m(450, "r"), m(450, "s"), m(450, "t")]; // 450 estimated tokens
+    const pending = [m(450, "p"), m(450, "q")]; // 300
+    const summary = "z".repeat(300); // 100
+    const tokens = (messages: readonly ConversationMessage[], extra = "") =>
+      messages.reduce((n, x) => n + estimateTokens(x.content), estimateTokens(extra));
+
+    it("keeps all three, oldest first, when they fit", () => {
+      const selected = selectContext({ history: [], chatContext: recent3, pendingSummary: pending, summary });
+      assert.deepEqual(selected.generator.map((x) => x.content[0]), ["p", "q", "r", "s", "t"]);
+      assert.equal(selected.summary, summary);
+      assert.ok(tokens(selected.generator, selected.summary) <= CONTEXT_TOKEN_BUDGETS.generator);
+    });
+
+    it("reserves the summary first, then fills recent messages, then pending newest-first", () => {
+      const recent6 = ["a", "b", "c", "d", "e", "f"].map((label) => m(450, label)); // 900 tokens
+      const selected = selectContext({ history: [], chatContext: recent6, pendingSummary: [...pending, m(450, "n"), m(450, "o")], summary });
+      // 1200 - 100 (summary) - 900 (recent) = 200 left: only the newest pending message fits.
+      assert.deepEqual(selected.generator.map((x) => x.content[0]), ["o", "a", "b", "c", "d", "e", "f"]);
+      assert.equal(selected.summary, summary);
+      assert.ok(tokens(selected.generator) <= CONTEXT_TOKEN_BUDGETS.generator);
+    });
+
+    it("keeps a non-empty summary when recent messages exceed what is left, and then adds no pending", () => {
+      // One oversized recent message is cut to the 1100 tokens left after the summary.
+      const cut = selectContext({ history: [], chatContext: [m(4000, "x")], pendingSummary: pending, summary });
+      assert.equal(cut.generator.length, 1);
+      assert.equal(cut.summary, summary);
+      assert.ok(tokens(cut.generator, cut.summary) <= CONTEXT_TOKEN_BUDGETS.generator);
+      // Six messages of 200 tokens: the oldest no longer fits next to the summary and is dropped.
+      const six = ["a", "b", "c", "d", "e", "f"].map((label) => m(600, label));
+      const dropped = selectContext({ history: [], chatContext: six, pendingSummary: pending, summary });
+      assert.deepEqual(dropped.generator.map((x) => x.content[0]), ["b", "c", "d", "e", "f"]);
+      assert.equal(dropped.summary, summary);
+      assert.ok(tokens(dropped.generator, dropped.summary) <= CONTEXT_TOKEN_BUDGETS.generator);
+    });
+
+    it("never sends the summary or pending messages to the router or the interpreter, and redacts them on read", () => {
+      const selected = selectContext(
+        {
+          history: [{ role: "user", content: "Hallo" }],
+          chatContext: [],
+          pendingSummary: [{ role: "user", content: "Nummer ABC-77 max@example.com, 400 Watt" }],
+          summary: "ist authentifiziert, ABC-77, 400 Watt",
+        },
+        ["ABC-77"],
+      );
+      assert.deepEqual(selected.router, [{ role: "user", content: "Hallo" }]);
+      assert.deepEqual(selected.interpreter, selected.router);
+      assert.ok(!/ABC-77|max@example/.test(JSON.stringify(selected)));
+      assert.ok(selected.summary.includes("400 Watt") && JSON.stringify(selected.generator).includes("400 Watt"));
+    });
+  });
+
+  describe("token budget", () => {
+    const tokens = (view: readonly ConversationMessage[]) => view.reduce((n, m) => n + estimateTokens(m.content), 0);
+    const msg = (chars: number, label = "x"): ConversationMessage => ({ role: "user", content: label.repeat(chars) });
+
+    it("drops the oldest messages first, per component budget, and applies the budget after the message limit", () => {
+      // 5 messages of 450 chars = 150 tokens each: the router fits 2 (300), the generator all 5 (750 <= 1200).
+      const five = [msg(450, "a"), msg(450, "b"), msg(450, "c"), msg(450, "d"), msg(450, "e")];
+      const selected = selectContext({ history: five, chatContext: five });
+      assert.deepEqual(selected.router.map((m) => m.content[0]), ["d", "e"]);
+      assert.equal(selected.generator.length, 5);
+      assert.ok(tokens(selected.router) <= CONTEXT_TOKEN_BUDGETS.router);
+      // 8 small messages: the message limit (6) still applies even though the budget would allow more.
+      assert.equal(selectContext({ history: [], chatContext: Array.from({ length: 8 }, () => msg(3)) }).generator.length, 6);
+    });
+
+    it("cuts an oversized newest message to the budget instead of dropping it, and never leaves a gap", () => {
+      const oversizedNewest = selectContext({ history: [msg(30, "o"), msg(2000, "n")], chatContext: [] }).router;
+      assert.equal(oversizedNewest.length, 1);
+      assert.ok(oversizedNewest[0]?.content.endsWith("…"));
+      assert.ok(tokens(oversizedNewest) <= CONTEXT_TOKEN_BUDGETS.router);
+      // An oversized older message stops the walk: the small old one is not kept behind it.
+      const view = selectContext({ history: [msg(30, "o"), msg(2000, "b"), msg(30, "n")], chatContext: [] }).router;
+      assert.deepEqual(view.map((m) => m.content[0]), ["n"]);
+    });
+
+    it("reports counts only", () => {
+      const memory = { history: [msg(450), msg(450), msg(450)], chatContext: [] };
+      assert.deepEqual(contextStats(memory, selectContext(memory)), {
+        routerMessages: 2, routerEstimatedTokens: 300, routerDropped: 1,
+        interpreterMessages: 2, interpreterEstimatedTokens: 300, interpreterDropped: 1,
+        generatorMessages: 0, generatorEstimatedTokens: 0, generatorDropped: 0,
+      });
+    });
   });
 });
