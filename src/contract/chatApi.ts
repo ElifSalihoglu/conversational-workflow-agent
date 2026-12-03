@@ -81,6 +81,19 @@ export type ChatErrorCode =
 export type ChatApiErrorBody = { readonly error: string; readonly code?: ChatErrorCode };
 
 /**
+ * One line of a streamed response (`Accept: application/x-ndjson`). The server
+ * streams only while it generates an answer; every other turn gets the plain
+ * JSON body or error, as without the header.
+ */
+export type ChatStreamEvent =
+  /** The checked answer so far; replaces any earlier draft. Not the result. */
+  | { readonly event: "draft"; readonly text: string }
+  /** The result of the turn; replaces the draft. */
+  | { readonly event: "final"; readonly response: ChatApiResponse }
+  /** The turn failed after streaming had begun; the draft is void. */
+  | ({ readonly event: "error" } & ChatApiErrorBody);
+
+/**
  * Body of a successful response: the server-issued conversation id and the
  * business-level result, plus the verification status on turns that change it.
  */

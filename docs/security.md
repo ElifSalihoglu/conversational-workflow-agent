@@ -14,6 +14,7 @@ Model output is an untrusted proposal. Code decides.
 - **Retry hints cannot widen what is retried.** `Retry-After` and `x-should-retry` can delay or stop a retry, but never make an authentication, quota, configuration or unusable-output failure retryable.
 - **The model sees little.** The interpreter gets slot names, the requested amount (or the callback topic and window), whether the customer is authenticated, and masked history. It never receives credential values.
 - **General conversation is isolated.** The generator has no tools, no services, no workflow state, no FAQ text and no customer records, and its output is shown as text only: nothing in it is parsed for commands, so it cannot authenticate, change state or execute. A general turn returns the workflow state unchanged. A reply that asks for credentials or speaks for the provider ("wir bieten …", "Ihr Abschlag …") is discarded for a fixed fallback, as is a `DECLINE`. Account- or provider-specific questions are never answered from general knowledge.
+- **Previews are checked too.** With [streaming](architecture.md#streaming), only finished sentences that pass the guard (or, for document answers, the citation check and the credential-request guard) are sent before the answer is complete. Every guard matches within one sentence. Earlier sentences of an answer that is rejected later will already have been visible until the fallback replaces them. Workflow replies are never previewed.
 - **Ambiguity is clarified.** A general question that also carries a change request or labelled credentials is not answered and not applied; the customer is asked to separate them. Numbers in a general message never update a slot: the parser result is used alone only for unambiguous, state-appropriate input (the slot gate, see [architecture](architecture.md#llm-integration)), and an amount in another topic is dropped. An interpreter-proposed amount must appear literally **and** be tied to the change (the same per-message check as the parser's); a labelled credential in the same message does not vouch for it. Interpreter-proposed credentials must be named by a label or answer the awaited slot in a non-question.
 
 ## Prompt injection
@@ -32,11 +33,11 @@ Everything that leaves the process for the generator is sanitized first (`src/co
 
 ## Document answering (RAG)
 
-Disabled by default, and **fail-closed**: with `RAG_ENABLED=true` the server does not start, because no evaluated relevance gate exists. The controls below are tested with fakes ([pipeline](rag.md)).
+Disabled by default, and **fail-closed**: with `RAG_ENABLED=true` the server does not start, because no relevance gate is configured (the [evaluated candidate](rag.md#evaluation) did not justify enabling it). The controls below are tested with fakes ([pipeline](rag.md)).
 
 - **No authority.** Retrieval and generation see no workflow state or customer records, collect nothing and execute nothing. A document turn returns the workflow state unchanged.
 - **Question.** Identifiers, labelled passwords, IBANs, e-mail addresses and credentials the workflow holds are removed before the question is embedded, searched or sent to the generator. A short unlabelled number or a name is not recognised.
-- **Retrieved text is data.** It travels only in the model input, never in the instructions. This does not guarantee that a model ignores injected text; that is unmeasured.
+- **Retrieved text is data.** It travels only in the model input, never in the instructions. This does not guarantee that a model ignores injected text; the [evaluation](evaluation.md#final-evaluation) covered only a few injected questions, none injected into documents.
 - **Nothing ungated.** Without evidence that passes the gate there is no model answer. A failing gate or retrieval yields a fixed reply or fails the turn, never a partial answer.
 - **Citations are checked in code.** Only ids that were supplied are accepted, and file and location are built from the stored chunk. This does not prove that each statement follows from them.
 - **Output.** An answer that asks for credentials is replaced by a fixed reply. Answers relying on fictional company rules or time-limited statements get a notice appended by code.
@@ -57,6 +58,7 @@ Each workflow has one `operationId`, and its service (`AbschlagService`, `Callba
 ## Request handling
 
 - The routes are `POST /api/chat` and `GET /health` (status only, no details); every other request gets a 404. The server serves no pages or static files.
+- **Header checks** (`src/server/requestGuard.ts`): `Host` must be a loopback name or listed in `ALLOWED_HOSTS` (against DNS rebinding), an `Origin`, if sent, must be a loopback page on any port (403 otherwise), and `/api/chat` accepts `application/json` only (415), which a foreign page cannot send without a CORS preflight that is never granted. Behind the Vite proxy the backend sees the proxy's `Host`; Vite checks the browser's. This is not authentication: any local program can send these headers.
 - Body at most 10 kB, message at most 1 000 characters, `conversationId` must be a UUID. Invalid requests get a generic 400.
 - One turn per conversation: while it runs, further requests for that `conversationId` get HTTP 409 (`conversation_busy`), so parallel requests cannot get around the three-attempt authentication limit or overwrite each other's state ([details](architecture.md#conversation-state-and-context)).
 - Conversations expire after 30 idle minutes, which ends their authentication and workflow ([sessions](architecture.md#sessions-and-lifecycle)).
@@ -97,8 +99,8 @@ All customers, identifiers, postal codes, amounts, FAQ texts and policies are in
 
 - **Distributed or per-customer abuse protection:** only the [basic per-address limits](#abuse-limits) exist.
 - **Sessions or authorisation after a workflow ends**; nothing identifies a returning client.
-- **Authentication of the API itself, CORS handling and TLS.** The server binds to `127.0.0.1` only.
-- **`Content-Type`, `Origin` and `Host` checks.** A web page open in a browser on the same machine can send requests to the local API; without a `Host` check, DNS rebinding could also let it read the replies.
+- **Authentication of the API itself, CORS handling and TLS.** The server binds to `127.0.0.1` by default; Compose publishes on `127.0.0.1` only.
+- **Secret handling beyond `.env`:** in Compose the API key and database password are environment variables, readable by anyone who can inspect the containers. Neither is part of an image.
 - **Absolute session lifetime** and deletion of old operation records: only the idle timeout exists.
 - **Concurrency control beyond one conversation and process:** different conversations for the same customer are not serialised, and the per-conversation lock is not shared between instances.
 - **Summarizer back-off:** a failing summarizer is retried on every later general turn (see [architecture](architecture.md#known-limitations)).

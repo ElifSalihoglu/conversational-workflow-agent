@@ -9,8 +9,8 @@ export type ChatItem =
       readonly text: string
       /** Sources of an answer generated from documents. */
       readonly citations?: readonly Citation[]
-      /** Visual hint only, e.g. for connection errors. */
-      readonly tone?: 'error'
+      /** Visual hint only: a failed request, or a notice from the client itself. */
+      readonly tone?: 'error' | 'notice'
     }
   | {
       readonly id: string

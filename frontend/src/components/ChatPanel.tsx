@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { ChatItem } from '../types'
 import { ChatMessage } from './ChatMessage'
+import { DraftMessage, TypingIndicator } from './Pending'
 import { ResultCard } from './ResultCard'
 import { SendIcon } from './icons'
 
@@ -8,25 +9,27 @@ type ChatPanelProps = {
   readonly items: readonly ChatItem[]
   readonly subtitle: string
   readonly busy: boolean
+  /** Preview of the answer being generated. */
+  readonly draft: string | null
   readonly onSend: (text: string) => void
 }
 
-export function ChatPanel({ items, subtitle, busy, onSend }: ChatPanelProps) {
-  const [draft, setDraft] = useState('')
+export function ChatPanel({ items, subtitle, busy, draft, onSend }: ChatPanelProps) {
+  const [input, setInput] = useState('')
   const logRef = useRef<HTMLDivElement>(null)
 
   // Keep the newest message in view.
   useEffect(() => {
     const log = logRef.current
     if (log) log.scrollTop = log.scrollHeight
-  }, [items, busy])
+  }, [items, busy, draft])
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const text = draft.trim()
+    const text = input.trim()
     if (!text || busy) return
     onSend(text)
-    setDraft('')
+    setInput('')
   }
 
   return (
@@ -57,21 +60,21 @@ export function ChatPanel({ items, subtitle, busy, onSend }: ChatPanelProps) {
             />
           ),
         )}
-        {busy && <ChatMessage role="assistant" text="Einen Moment …" tone="loading" />}
+        {busy && (draft === null ? <TypingIndicator /> : <DraftMessage text={draft} />)}
       </div>
 
       <form className="chat-panel__composer" onSubmit={handleSubmit}>
         <input
           type="text"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          value={input}
+          onChange={(event) => setInput(event.target.value)}
           placeholder="Nachricht schreiben…"
           aria-label="Nachricht"
           maxLength={1000}
           autoComplete="off"
           autoFocus
         />
-        <button type="submit" aria-label="Senden" disabled={busy || !draft.trim()}>
+        <button type="submit" aria-label="Senden" disabled={busy || !input.trim()}>
           <SendIcon />
         </button>
       </form>

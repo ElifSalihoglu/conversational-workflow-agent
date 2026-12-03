@@ -110,6 +110,8 @@ export type WorkflowRuntime = {
   readonly converse?: ConversationGenerator;
   /** Limits failed authentications beyond this workflow; without it only the per-workflow lock applies. */
   readonly authThrottle?: AuthThrottle;
+  /** Receives checked previews of generated answers (general and document questions only). */
+  readonly onDraft?: (text: string) => void;
   /** Approved FAQs and document answers; without it only FAQs are answered. */
   readonly knowledge?: KnowledgeService;
   /** The generator's own short context (general turns only, redacted). */

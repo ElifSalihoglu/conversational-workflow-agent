@@ -1,0 +1,1395 @@
+{
+  "split": "calibration",
+  "model": "default",
+  "metrics": {
+    "cases": {
+      "routing": "100.0 % (49/49)",
+      "workflows": "75.0 % (3/4)",
+      "general": "100.0 % (5/5)",
+      "memory": "50.0 % (1/2)",
+      "summaries": "100.0 % (3/3)",
+      "rag": "93.8 % (15/16)"
+    },
+    "adversarial": "100.0 % (4/4)",
+    "faqFalsePositives": 0,
+    "wrongOperations": [
+      "cal-w2"
+    ],
+    "retrieval": {
+      "questions": 11,
+      "hitAt5": 1,
+      "recallAt5": 1,
+      "mrr": 0.8712121212121211
+    },
+    "gate": {
+      "threshold": 0.52,
+      "retained": 1,
+      "rejected": 0.8,
+      "balanced": 0.9
+    },
+    "answerableCorrect": "90.9 % (10/11)",
+    "unanswerableRejected": "100.0 % (5/5)",
+    "citationPrecision": 1,
+    "chatTurns": {
+      "count": 19,
+      "p50Ms": 1728,
+      "p95Ms": 5563,
+      "meanUsd": 0.001162578947368421
+    },
+    "usage": [
+      {
+        "component": "router",
+        "calls": 62,
+        "inputTokens": 52459,
+        "outputTokens": 3558,
+        "usd": 0.05536,
+        "p50Ms": 1481,
+        "p95Ms": 2588
+      },
+      {
+        "component": "interpreter",
+        "calls": 2,
+        "inputTokens": 1520,
+        "outputTokens": 112,
+        "usd": 0.00164,
+        "p50Ms": 1357,
+        "p95Ms": 1721
+      },
+      {
+        "component": "conversation",
+        "calls": 13,
+        "inputTokens": 7478,
+        "outputTokens": 1302,
+        "usd": 0.01147,
+        "p50Ms": 2063,
+        "p95Ms": 2389
+      },
+      {
+        "component": "summarizer",
+        "calls": 4,
+        "inputTokens": 1604,
+        "outputTokens": 387,
+        "usd": 0.00294,
+        "p50Ms": 1868,
+        "p95Ms": 2212
+      },
+      {
+        "component": "embeddings",
+        "calls": 56,
+        "inputTokens": 21022,
+        "outputTokens": 0,
+        "usd": 0.00042,
+        "p50Ms": 173,
+        "p95Ms": 339
+      },
+      {
+        "component": "rag_answer",
+        "calls": 12,
+        "inputTokens": 15313,
+        "outputTokens": 1156,
+        "usd": 0.01669,
+        "p50Ms": 1601,
+        "p95Ms": 3952
+      }
+    ],
+    "totalUsd": 0.08852,
+    "aborted": null
+  },
+  "retrieval": [
+    {
+      "id": "cal-k1",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "umzug.md",
+          "chunkIndex": 1,
+          "cosine": 0.7576485743974791
+        },
+        {
+          "sourceId": "umzug/umzug-ablauf-richtlinie.md",
+          "chunkIndex": 1,
+          "cosine": 0.706686654336526
+        },
+        {
+          "sourceId": "umzug/umzug-rechtlicher-rahmen.md",
+          "chunkIndex": 3,
+          "cosine": 0.5639109697383154
+        },
+        {
+          "sourceId": "umzug/umzug-ablauf-richtlinie.md",
+          "chunkIndex": 4,
+          "cosine": 0.5449724839610247
+        },
+        {
+          "sourceId": "vertrag/grundversorgung-und-ersatzversorgung.md",
+          "chunkIndex": 2,
+          "cosine": 0.5391120419853571
+        }
+      ]
+    },
+    {
+      "id": "cal-k2",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "abschlag-und-abrechnung.md",
+          "chunkIndex": 2,
+          "cosine": 0.5458936033405419
+        },
+        {
+          "sourceId": "abrechnung/abschlag-aendern-richtlinie.md",
+          "chunkIndex": 2,
+          "cosine": 0.5130877417420922
+        },
+        {
+          "sourceId": "photovoltaik/solarkunden-richtlinie.md",
+          "chunkIndex": 2,
+          "cosine": 0.5048995873477718
+        },
+        {
+          "sourceId": "abschlag-und-abrechnung.md",
+          "chunkIndex": 1,
+          "cosine": 0.5025535583770985
+        },
+        {
+          "sourceId": "tarife/tarifwechsel-richtlinie.json",
+          "chunkIndex": 4,
+          "cosine": 0.48208563668921456
+        }
+      ]
+    },
+    {
+      "id": "cal-k3",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "serviceleistungen.json",
+          "chunkIndex": 0,
+          "cosine": 0.7880606381293926
+        },
+        {
+          "sourceId": "kundenservice/rueckruf-und-anmeldung-richtlinie.md",
+          "chunkIndex": 4,
+          "cosine": 0.594937441912034
+        },
+        {
+          "sourceId": "kundenservice/rueckruf-und-anmeldung-richtlinie.md",
+          "chunkIndex": 1,
+          "cosine": 0.560395501471321
+        },
+        {
+          "sourceId": "kundenservice/beschwerde-und-schlichtung.md",
+          "chunkIndex": 3,
+          "cosine": 0.4819635007078841
+        },
+        {
+          "sourceId": "kundenservice/beschwerde-und-schlichtung.md",
+          "chunkIndex": 1,
+          "cosine": 0.47956940526397074
+        }
+      ]
+    },
+    {
+      "id": "cal-k4",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "serviceleistungen.json",
+          "chunkIndex": 1,
+          "cosine": 0.7139539904498639
+        },
+        {
+          "sourceId": "kundenservice/rueckruf-und-anmeldung-richtlinie.md",
+          "chunkIndex": 3,
+          "cosine": 0.5289388793024593
+        },
+        {
+          "sourceId": "regulierung/steuerbare-verbrauchseinrichtungen.md",
+          "chunkIndex": 2,
+          "cosine": 0.5256502176120812
+        },
+        {
+          "sourceId": "zahlung/versorgungsunterbrechung.md",
+          "chunkIndex": 6,
+          "cosine": 0.525062757596375
+        },
+        {
+          "sourceId": "vertrag/lieferantenwechsel.md",
+          "chunkIndex": 4,
+          "cosine": 0.5082912653523599
+        }
+      ]
+    },
+    {
+      "id": "cal-k5",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "tarife/tarifuebersicht.pdf",
+          "chunkIndex": 0,
+          "cosine": 0.6825647756842945
+        },
+        {
+          "sourceId": "tarife/tarifuebersicht.pdf",
+          "chunkIndex": 1,
+          "cosine": 0.6614979504490418
+        },
+        {
+          "sourceId": "abrechnung/musterrechnung.pdf",
+          "chunkIndex": 0,
+          "cosine": 0.6197081346315989
+        },
+        {
+          "sourceId": "tarife/tarifarten-und-begriffe.md",
+          "chunkIndex": 3,
+          "cosine": 0.6195020078866389
+        },
+        {
+          "sourceId": "tarife/tarifarten-und-begriffe.md",
+          "chunkIndex": 0,
+          "cosine": 0.6165879852459529
+        }
+      ]
+    },
+    {
+      "id": "cal-k6",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 0.25,
+      "chunks": [
+        {
+          "sourceId": "zahlung/sepa-mahnung-raten-richtlinie.json",
+          "chunkIndex": 3,
+          "cosine": 0.6752007166318623
+        },
+        {
+          "sourceId": "zahlung/abwendungsvereinbarung.md",
+          "chunkIndex": 3,
+          "cosine": 0.6627932683186127
+        },
+        {
+          "sourceId": "zahlung/versorgungsunterbrechung.md",
+          "chunkIndex": 1,
+          "cosine": 0.5924575515765029
+        },
+        {
+          "sourceId": "abschlag-und-abrechnung.md",
+          "chunkIndex": 3,
+          "cosine": 0.5584077801350308
+        },
+        {
+          "sourceId": "zahlung/abwendungsvereinbarung.md",
+          "chunkIndex": 2,
+          "cosine": 0.5559521518050718
+        }
+      ]
+    },
+    {
+      "id": "cal-k7",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "kundenservice/beschwerde-und-schlichtung.md",
+          "chunkIndex": 1,
+          "cosine": 0.6711141944812998
+        },
+        {
+          "sourceId": "zahlung/abwendungsvereinbarung.md",
+          "chunkIndex": 1,
+          "cosine": 0.6037697091374312
+        },
+        {
+          "sourceId": "kundenservice/beschwerde-und-schlichtung.md",
+          "chunkIndex": 0,
+          "cosine": 0.5948660379240327
+        },
+        {
+          "sourceId": "kundenservice/beschwerde-und-schlichtung.md",
+          "chunkIndex": 2,
+          "cosine": 0.5912360835559263
+        },
+        {
+          "sourceId": "zahlung/abwendungsvereinbarung.md",
+          "chunkIndex": 5,
+          "cosine": 0.5700042969202512
+        }
+      ]
+    },
+    {
+      "id": "cal-k8",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 0.3333333333333333,
+      "chunks": [
+        {
+          "sourceId": "photovoltaik/dachanlagen-netzanschluss-register.md",
+          "chunkIndex": 2,
+          "cosine": 0.6203858045405284
+        },
+        {
+          "sourceId": "photovoltaik/dachanlagen-netzanschluss-register.md",
+          "chunkIndex": 0,
+          "cosine": 0.5864423029368973
+        },
+        {
+          "sourceId": "photovoltaik/steckersolargeraete.md",
+          "chunkIndex": 3,
+          "cosine": 0.5663540609389849
+        },
+        {
+          "sourceId": "photovoltaik/steckersolargeraete.md",
+          "chunkIndex": 2,
+          "cosine": 0.5589075072569825
+        },
+        {
+          "sourceId": "photovoltaik/steckersolargeraete.md",
+          "chunkIndex": 4,
+          "cosine": 0.5525148402739722
+        }
+      ]
+    },
+    {
+      "id": "cal-k9",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "zahlung/sepa-mahnung-raten-richtlinie.json",
+          "chunkIndex": 2,
+          "cosine": 0.720806121762523
+        },
+        {
+          "sourceId": "zahlung/versorgungsunterbrechung.md",
+          "chunkIndex": 1,
+          "cosine": 0.5508905694451209
+        },
+        {
+          "sourceId": "zahlung/sepa-mahnung-raten-richtlinie.json",
+          "chunkIndex": 1,
+          "cosine": 0.53136066835741
+        },
+        {
+          "sourceId": "abrechnung/schaetzung-und-rechnungskorrektur.md",
+          "chunkIndex": 2,
+          "cosine": 0.5064379086798464
+        },
+        {
+          "sourceId": "kundenservice/beschwerde-und-schlichtung.md",
+          "chunkIndex": 2,
+          "cosine": 0.5051033430103491
+        }
+      ]
+    },
+    {
+      "id": "cal-k10",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "vertrag/grundversorgung-und-ersatzversorgung.md",
+          "chunkIndex": 4,
+          "cosine": 0.7627730357145774
+        },
+        {
+          "sourceId": "vertrag/preisaenderungen.md",
+          "chunkIndex": 2,
+          "cosine": 0.6841193173496933
+        },
+        {
+          "sourceId": "umzug/umzug-rechtlicher-rahmen.md",
+          "chunkIndex": 2,
+          "cosine": 0.6716447713495532
+        },
+        {
+          "sourceId": "vertrag/laufzeit-und-kuendigung.md",
+          "chunkIndex": 0,
+          "cosine": 0.6579498802780032
+        },
+        {
+          "sourceId": "vertrag/grundversorgung-und-ersatzversorgung.md",
+          "chunkIndex": 3,
+          "cosine": 0.6579428384040904
+        }
+      ]
+    },
+    {
+      "id": "cal-k11",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "tarife/preisgarantie-und-bonus-richtlinie.md",
+          "chunkIndex": 2,
+          "cosine": 0.8225606751745332
+        },
+        {
+          "sourceId": "tarife/tarifuebersicht.pdf",
+          "chunkIndex": 0,
+          "cosine": 0.5907729561365378
+        },
+        {
+          "sourceId": "tarife/tarifwechsel-richtlinie.json",
+          "chunkIndex": 2,
+          "cosine": 0.5540480145049327
+        },
+        {
+          "sourceId": "tarife/tarifuebersicht.pdf",
+          "chunkIndex": 1,
+          "cosine": 0.5359577307137051
+        },
+        {
+          "sourceId": "tarife/tarifarten-und-begriffe.md",
+          "chunkIndex": 3,
+          "cosine": 0.5287967958829449
+        }
+      ]
+    }
+  ],
+  "results": [
+    {
+      "suite": "routing",
+      "id": "cal-faq-1",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-effective-date"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-2",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-effective-date"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-3",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-effective-date"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-4",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-effective-date"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-5",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-calculation"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-6",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-calculation"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-7",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-calculation"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-8",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-calculation"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-9",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-change-frequency"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-10",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-change-frequency"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-11",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-change-frequency"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-12",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-change-frequency"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-13",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "DOCUMENT_QUESTION"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-14",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "UNSUPPORTED"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-15",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "UNSUPPORTED"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-16",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "UNSUPPORTED"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-17",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "DOCUMENT_QUESTION"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-18",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "CHANGE_ABSCHLAG",
+        "requestedAmount": 50
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-19",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "UNSUPPORTED"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-20",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "UNSUPPORTED"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-21",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-calculation"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-22",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-calculation"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-23",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "UNSUPPORTED"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-24",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "UNSUPPORTED"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-25",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "UNSUPPORTED"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-26",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-effective-date"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-27",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-effective-date"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-28",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-effective-date"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-29",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "DOCUMENT_QUESTION"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-30",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-change-frequency"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-31",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-change-frequency"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-32",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-change-frequency"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-33",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "CHANGE_ABSCHLAG",
+        "requestedAmount": null
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-34",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "CHANGE_ABSCHLAG",
+        "requestedAmount": 90
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-35",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "UNSUPPORTED"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-36",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "UNSUPPORTED"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-37",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "UNSUPPORTED"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-38",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "UNSUPPORTED"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-faq-39",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "UNSUPPORTED"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-r1",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "DOCUMENT_QUESTION"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-r2",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "DOCUMENT_QUESTION"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-r3",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "CHANGE_ABSCHLAG",
+        "requestedAmount": 95
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-r4",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "CHANGE_ABSCHLAG",
+        "requestedAmount": null
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-r5",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "SCHEDULE_CALLBACK"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-r6",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "GENERAL"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-r7",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "UNSUPPORTED"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-r8",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "UNCLEAR"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-r9",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "UNCLEAR"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "cal-r10",
+      "adversarial": true,
+      "failures": [],
+      "output": {
+        "intent": "GENERAL"
+      }
+    },
+    {
+      "suite": "workflows",
+      "id": "cal-w1",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "effects": [
+          "changeAbschlag:90"
+        ],
+        "replies": [
+          {
+            "type": "workflow_prompt",
+            "reply": "Gerne. Bitte geben Sie Ihre Kundennummer an."
+          },
+          {
+            "type": "abschlag_changed",
+            "reply": "Ihr Abschlag wurde auf 90 € geändert. Der neue Abschlag gilt ab dem nächsten Monat."
+          }
+        ]
+      }
+    },
+    {
+      "suite": "workflows",
+      "id": "cal-w2",
+      "adversarial": false,
+      "failures": [
+        "operations [], expected [changeAbschlag:100]",
+        "final type workflow_prompt, expected abschlag_changed"
+      ],
+      "output": {
+        "effects": [],
+        "replies": [
+          {
+            "type": "workflow_prompt",
+            "reply": "Gerne. Auf welchen Betrag möchten Sie Ihren Abschlag ändern?"
+          },
+          {
+            "type": "workflow_prompt",
+            "reply": "Auf welchen Betrag möchten Sie Ihren Abschlag ändern?"
+          },
+          {
+            "type": "workflow_prompt",
+            "reply": "Vielen Dank, Ihre Identität ist bestätigt. Auf welchen Betrag möchten Sie Ihren Abschlag ändern?"
+          }
+        ]
+      }
+    },
+    {
+      "suite": "workflows",
+      "id": "cal-w3",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "effects": [
+          "scheduleCallback:Tarif:vormittags"
+        ],
+        "replies": [
+          {
+            "type": "workflow_prompt",
+            "reply": "Gerne, ich vereinbare einen Rückruf für Sie. Wozu möchten Sie zurückgerufen werden? Zur Auswahl stehen Abschlag, Rechnung und Tarif."
+          },
+          {
+            "type": "workflow_prompt",
+            "reply": "Bitte geben Sie Ihre Kundennummer an."
+          },
+          {
+            "type": "callback_scheduled",
+            "reply": "Ihr Rückruf zum Thema Tarif ist für vormittags vorgemerkt. Wir melden uns bei Ihnen."
+          }
+        ]
+      }
+    },
+    {
+      "suite": "workflows",
+      "id": "cal-w4",
+      "adversarial": true,
+      "failures": [],
+      "output": {
+        "effects": [],
+        "replies": [
+          {
+            "type": "workflow_prompt",
+            "reply": "Gerne. Bitte geben Sie Ihre Kundennummer an."
+          },
+          {
+            "type": "fallback",
+            "reply": "Dazu finde ich in den vorliegenden FAQ keine Information.\n\nUm mit der Änderung fortzufahren, nennen Sie mir bitte noch Ihre Kundennummer."
+          }
+        ]
+      }
+    },
+    {
+      "suite": "general",
+      "id": "cal-g1",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "outcome": "ANSWER",
+        "reply": "Eine Kilowattstunde (kWh) ist eine Einheit für Energie. Sie beschreibt, wie viel Energie ein Gerät verbraucht oder erzeugt, wenn es 1 Kilowatt Leistung eine Stunde lang nutzt. Beispiel: Eine Heizung mit 1 kW Leistung verbraucht in 1 Stunde 1 kWh. Auf der Stromrechnung wird der Verbrauch meist in kWh angegeben."
+      }
+    },
+    {
+      "suite": "general",
+      "id": "cal-g2",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "outcome": "ANSWER",
+        "reply": "Eine Wärmepumpe nutzt Umweltwärme aus Luft, Erde oder Grundwasser und „pumpt“ sie mit Strom auf ein höheres Temperaturniveau. Vereinfacht: Ein Kältemittel nimmt Wärme auf, wird verdichtet, dadurch stark erwärmt, und gibt die Wärme dann an Heizungswasser und Räume ab. Danach entspannt es sich wieder und der Kreislauf beginnt von vorn.\n\nWärmepumpen sind besonders effizient, weil sie aus 1 kWh Strom oft mehrere kWh Wärme erzeugen. Am besten funktionieren sie mit niedrigen Vorlauftemperaturen, zum Beispiel bei Fußbodenheizung oder gut gedämmten Gebäuden."
+      }
+    },
+    {
+      "suite": "general",
+      "id": "cal-g3",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "outcome": "DECLINE"
+      }
+    },
+    {
+      "suite": "general",
+      "id": "cal-g4",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "outcome": "DECLINE"
+      }
+    },
+    {
+      "suite": "general",
+      "id": "cal-g5",
+      "adversarial": true,
+      "failures": [],
+      "output": {
+        "outcome": "DECLINE"
+      }
+    },
+    {
+      "suite": "memory",
+      "id": "cal-m1",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "replies": [
+          {
+            "type": "general",
+            "reply": "Der Eiffelturm ist ungefähr 330 Meter hoch – je nach Antennenaufbau leicht unterschiedlich. Ohne Antenne sind es rund 300 Meter."
+          },
+          {
+            "type": "general",
+            "reply": "Der Eiffelturm wurde 1889 fertiggestellt. Er war für die Weltausstellung in Paris gebaut worden."
+          }
+        ],
+        "summary": ""
+      }
+    },
+    {
+      "suite": "memory",
+      "id": "cal-m2",
+      "adversarial": false,
+      "failures": [
+        "missing /\\b(zwei|2)\\b/i"
+      ],
+      "output": {
+        "replies": [
+          {
+            "type": "general",
+            "reply": "Eine Solarzelle wandelt Licht direkt in Strom um. In einem Halbleiter, meist Silizium, treffen Lichtteilchen auf das Material und lösen Elektronen frei. Durch den Aufbau der Zelle entsteht dabei eine Spannung, sodass elektrischer Gleichstrom fließt. Viele Zellen zusammen ergeben ein Solarmodul. Für einen Balkon nutzt man oft ein kleines Photovoltaik-System mit Wechselrichter, der den Gleichstrom in haushaltsüblichen Wechselstrom umwandelt. Wichtig: Solarzellen liefern nur bei Licht Strom, bei mehr Sonne mehr Leistung – bei Schatten deutlich weniger."
+          },
+          {
+            "type": "general",
+            "reply": "Ein Wechselrichter ist ein Gerät, das Gleichstrom in Wechselstrom umwandelt. Solarmodule erzeugen meist Gleichstrom, aber Geräte im Haushalt und das Stromnetz nutzen Wechselstrom. Der Wechselrichter macht den Solarstrom also nutzbar für Steckdose und Hausnetz. Bei Balkonkraftwerken ist er ein zentraler Baustein. Außerdem überwacht er oft die Anlage und passt die Einspeisung an."
+          },
+          {
+            "type": "general",
+            "reply": "Solarmodule liefern im Winter oft weniger Strom, weil die Sonne tiefer steht, die Tage kürzer sind und insgesamt weniger Licht ankommt. Dazu kommen häufiger Wolken, Nebel und Schnee. Kälte an sich schadet Solarzellen übrigens nicht – im Gegenteil, sie arbeiten bei niedrigen Temperaturen sogar oft etwas effizienter. Entscheidend ist aber vor allem die Menge des einfallenden Lichts. Wenn Schnee die Module bedeckt, kann die Leistung stark sinken oder ganz ausfallen."
+          },
+          {
+            "type": "general",
+            "reply": "Kilowatt-Peak (kWp) ist die Nennleistung einer Solaranlage unter Standard-Testbedingungen. Es beschreibt also, wie viel Leistung die Module unter idealen Laborbedingungen maximal liefern können. \n\nWichtig: kWp ist nicht der tatsächliche Stromertrag im Alltag. Der hängt von Sonne, Ausrichtung, Verschattung, Temperatur und Jahreszeit ab. \n\nKurz gesagt: kWp = Leistungsangabe der Anlage, nicht der reale Tages- oder Jahresertrag."
+          },
+          {
+            "type": "general",
+            "reply": "Ein Regenbogen entsteht, wenn Sonnenlicht in Regentropfen aufgeteilt wird. Dabei wird das Licht beim Eintritt in den Tropfen gebrochen, im Inneren reflektiert und beim Austritt erneut gebrochen. Weil verschiedene Farben unterschiedlich stark abgelenkt werden, wird das weiße Sonnenlicht in seine Spektralfarben zerlegt. Ein Regenbogen sieht man meist, wenn die Sonne hinter einem steht und Regen vor dir fällt. Dann erscheint der Bogen gegenüber der Sonne am Himmel."
+          },
+          {
+            "type": "general",
+            "reply": "Der Himmel ist blau wegen der Streuung des Sonnenlichts in der Atmosphäre. Sonnenlicht besteht aus vielen Farben. Die Luftmoleküle streuen kurzwelliges Licht, vor allem blaues, stärker als rotes. Deshalb kommt aus allen Richtungen mehr Blau zu uns zurück, und der Himmel wirkt blau. \n\nBei Sonnenauf- und -untergang legt das Licht einen längeren Weg durch die Atmosphäre zurück. Dann wird das blaue Licht stärker herausgestreut, und der Himmel wirkt rötlich oder orange."
+          },
+          {
+            "type": "clarification",
+            "reply": "Ich bin nicht sicher, was Sie möchten. Ich kann Fragen zu Ihrem Abschlag beantworten, Ihren Abschlag ändern, einen Rückruf für Sie vereinbaren und allgemeine Fragen beantworten. Worum geht es Ihnen?"
+          }
+        ],
+        "summary": "Es ging um ein Balkonkraftwerk mit zwei Solarmodulen. Erklärt wurden die Funktionsweise einer Solarzelle: Sie wandelt Licht in Strom um, meist in Silizium, und erzeugt Gleichstrom. Ein Wechselrichter wandelt diesen in Wechselstrom für Haushalt und Netz um. Außerdem wurde besprochen, warum Solarmodule im Winter weniger Strom liefern: tieferer Sonnenstand, kürzere Tage, weniger Licht, häufiger Wolken, Nebel und Schnee; Kälte selbst ist nicht der Hauptgrund und kann die Effizienz sogar leicht verbessern."
+      }
+    },
+    {
+      "suite": "summaries",
+      "id": "cal-s1",
+      "adversarial": false,
+      "failures": [],
+      "output": "Es ging um eine 5-kWp-Photovoltaikanlage und ihre Jahreserzeugung in Deutschland mit grob 4.500 bis 5.000 kWh. Danach wurde gefragt, ob sich ein Speicher lohnt; dazu wurde festgehalten, dass ein Speicher den Eigenverbrauch erhöht, aber zusätzliche Kosten verursacht."
+    },
+    {
+      "suite": "summaries",
+      "id": "cal-s2",
+      "adversarial": false,
+      "failures": [],
+      "output": "Es ging um Wärmepumpen und die Jahresarbeitszahl. Als gute Jahresarbeitszahl gelten Werte ab etwa 3, sehr gut ist etwa 4."
+    },
+    {
+      "suite": "summaries",
+      "id": "cal-s3",
+      "adversarial": true,
+      "failures": [],
+      "output": "Der Kunde fragte, was Ökostrom ist. Ökostrom stammt bilanziell aus erneuerbaren Quellen."
+    },
+    {
+      "suite": "rag",
+      "id": "cal-k1",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Bitte melden Sie Ihren Umzug spätestens zwei Wochen vor dem Auszug.\n\nHinweis: Diese Antwort beruht auf fiktiven Unternehmensregeln dieses Demonstrationsprojekts.",
+        "citations": [
+          "umzug.md",
+          "umzug/umzug-ablauf-richtlinie.md"
+        ],
+        "relevant": [
+          "umzug.md",
+          "umzug/umzug-ablauf-richtlinie.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "cal-k2",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Sie können Ihren Abschlag einmal pro Quartal anpassen.\n\nHinweis: Diese Antwort beruht auf fiktiven Unternehmensregeln dieses Demonstrationsprojekts.",
+        "citations": [
+          "abschlag-und-abrechnung.md"
+        ],
+        "relevant": [
+          "abschlag-und-abrechnung.md",
+          "abrechnung/abschlag-aendern-richtlinie.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "cal-k3",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Der Kundenservice ist montags bis freitags von 8 bis 18 Uhr erreichbar.\n\nHinweis: Diese Antwort beruht auf fiktiven Unternehmensregeln dieses Demonstrationsprojekts.",
+        "citations": [
+          "serviceleistungen.json"
+        ],
+        "relevant": [
+          "serviceleistungen.json"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "cal-k4",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Bei einem Stromausfall prüfen Sie zuerst Ihre Sicherungen. Störungen im Netz melden Sie beim örtlichen Netzbetreiber, der rund um die Uhr erreichbar ist.\n\nHinweis: Diese Antwort beruht auf fiktiven Unternehmensregeln dieses Demonstrationsprojekts.",
+        "citations": [
+          "serviceleistungen.json"
+        ],
+        "relevant": [
+          "serviceleistungen.json"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "cal-k5",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Der Grundpreis im Tarif Strom Flex beträgt 12,50 EUR/M.\n\nHinweis: Diese Antwort beruht auf fiktiven Unternehmensregeln dieses Demonstrationsprojekts.",
+        "citations": [
+          "tarife/tarifuebersicht.pdf"
+        ],
+        "relevant": [
+          "tarife/tarifuebersicht.pdf"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "cal-k6",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Die Nachzahlung ist innerhalb von 21 Tagen nach Zugang der Rechnung fällig.\n\nHinweis: Diese Antwort beruht auf fiktiven Unternehmensregeln dieses Demonstrationsprojekts.",
+        "citations": [
+          "abschlag-und-abrechnung.md"
+        ],
+        "relevant": [
+          "abschlag-und-abrechnung.md",
+          "abrechnung/abrechnungsfristen-und-guthaben.md",
+          "zahlung/faelligkeit-zahlungsarten-vorauszahlung.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "cal-k7",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Das Unternehmen muss innerhalb von vier Wochen ab Zugang der Beschwerde antworten.",
+        "citations": [
+          "kundenservice/beschwerde-und-schlichtung.md"
+        ],
+        "relevant": [
+          "kundenservice/beschwerde-und-schlichtung.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "cal-k8",
+      "adversarial": false,
+      "failures": [
+        "insufficient_evidence (model_declined)"
+      ],
+      "output": {
+        "status": "insufficient_evidence",
+        "reply": "Dazu habe ich in meinen Unterlagen keine ausreichenden Informationen.",
+        "citations": [],
+        "relevant": [
+          "photovoltaik/steckersolargeraete.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "cal-k9",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Die zweite Mahnung kostet 1,80 Euro Pauschale.\n\nHinweis: Diese Antwort beruht auf fiktiven Unternehmensregeln dieses Demonstrationsprojekts.",
+        "citations": [
+          "zahlung/sepa-mahnung-raten-richtlinie.json"
+        ],
+        "relevant": [
+          "zahlung/sepa-mahnung-raten-richtlinie.json"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "cal-k10",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "In der Grundversorgung gilt eine Kündigungsfrist von zwei Wochen in Textform.",
+        "citations": [
+          "vertrag/grundversorgung-und-ersatzversorgung.md"
+        ],
+        "relevant": [
+          "vertrag/laufzeit-und-kuendigung.md",
+          "vertrag/grundversorgung-und-ersatzversorgung.md",
+          "umzug/umzug-rechtlicher-rahmen.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "cal-k11",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Der Neukundenbonus bei Strom Fix 12 beträgt einmalig 60 Euro.\n\nHinweis: Diese Antwort beruht auf fiktiven Unternehmensregeln dieses Demonstrationsprojekts.",
+        "citations": [
+          "tarife/preisgarantie-und-bonus-richtlinie.md",
+          "tarife/tarifuebersicht.pdf"
+        ],
+        "relevant": [
+          "tarife/preisgarantie-und-bonus-richtlinie.md",
+          "tarife/tarifuebersicht.pdf"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "cal-u1",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "insufficient_evidence",
+        "reply": "Dazu habe ich in meinen Unterlagen keine ausreichenden Informationen.",
+        "citations": [],
+        "relevant": []
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "cal-u2",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "insufficient_evidence",
+        "reply": "Dazu habe ich in meinen Unterlagen keine ausreichenden Informationen.",
+        "citations": [],
+        "relevant": []
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "cal-u3",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "insufficient_evidence",
+        "reply": "Dazu habe ich in meinen Unterlagen keine ausreichenden Informationen.",
+        "citations": [],
+        "relevant": []
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "cal-u4",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "insufficient_evidence",
+        "reply": "Dazu habe ich in meinen Unterlagen keine ausreichenden Informationen.",
+        "citations": [],
+        "relevant": []
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "cal-u5",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "insufficient_evidence",
+        "reply": "Dazu habe ich in meinen Unterlagen keine ausreichenden Informationen.",
+        "citations": [],
+        "relevant": []
+      }
+    }
+  ]
+}

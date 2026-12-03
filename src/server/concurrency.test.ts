@@ -40,7 +40,7 @@ async function setup(t: TestContext, store: ConversationStore = createInMemoryCo
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/chat`;
 
   const send = async (message: string, conversationId?: string): Promise<Reply> => {
-    const res = await fetch(url, { method: "POST", body: JSON.stringify({ message, conversationId }) });
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },  body: JSON.stringify({ message, conversationId }) });
     return { status: res.status, body: (await res.json()) as Reply["body"] };
   };
   const start = async () => String((await send("Abschlag auf 90 Euro ändern")).body.conversationId);

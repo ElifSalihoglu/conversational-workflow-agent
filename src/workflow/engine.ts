@@ -181,6 +181,7 @@ export async function continueWorkflow<W extends AnyWorkflow, Parsed, Services e
             secrets: definition.secrets(workflow),
             declineReply: WORKFLOW_MESSAGES.notInFaq,
             resume: resume(),
+            onDraft: deps.onDraft,
           }),
         );
       case "GENERAL": {
@@ -198,6 +199,7 @@ export async function continueWorkflow<W extends AnyWorkflow, Parsed, Services e
           unavailableReply: WORKFLOW_MESSAGES.generalUnavailable,
           secrets: [...definition.secrets(workflow)],
           resume: resume(),
+          onDraft: deps.onDraft,
         });
         return {
           ...interruption(definition, workflow, "general", log, general.response),

@@ -1,0 +1,8 @@
+# Never send secrets, local dependencies or build output into an image.
+.git
+.claude
+**/.env
+**/.env.*
+**/node_modules
+**/dist
+**/*.log

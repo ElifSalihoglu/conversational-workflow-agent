@@ -199,6 +199,11 @@ export type LlmCallContext = {
    * all LLM calls of the turn must be finished.
    */
   readonly deadline?: number;
+  /**
+   * Receives an answer's text while it is generated. Set only by a caller that
+   * checks it before anything is shown; components without customer text ignore it.
+   */
+  readonly onDraft?: (text: string) => void;
 };
 
 /** One shared deadline for every LLM call of a chat turn. */

@@ -13,7 +13,7 @@ import { createInMemoryCallbackService, type CallbackService } from "../app/call
 import { handleChatMessage } from "../app/chat";
 import { outputViolation } from "../app/conversationGuard";
 import { createWorkflowRegistry } from "../app/workflows";
-import type { ChatApiErrorBody, ChatApiResponse } from "../contract/chatApi";
+import type { ChatApiErrorBody, ChatApiResponse, ChatStreamEvent } from "../contract/chatApi";
 import { handlerFor, type WorkflowRegistry } from "../workflow/registry";
 import { appendExchange, contextStats, selectContext } from "../conversation/history";
 import {
@@ -35,6 +35,7 @@ import { routeMessage, type Router } from "../llm/router";
 import type { DocumentAnswerer } from "../rag/runtime";
 import { interpretWorkflowTurn, type WorkflowInterpreter } from "../llm/workflowInterpreter";
 import { AuthThrottledError, createLimiter, type Limits } from "./limits";
+import { createHeaderCheck, isJsonContent } from "./requestGuard";
 import {
   createRequestLogger,
   describeError,
@@ -81,6 +82,35 @@ function sendTooManyRequests(
 ): void {
   res.setHeader("Retry-After", retryAfterSeconds);
   sendJson(res, 429, { error: ERROR_MESSAGES[code], code } satisfies ChatApiErrorBody);
+}
+
+const STREAM_TYPE = "application/x-ndjson";
+
+/**
+ * Writes drafts for a client that asked for a stream. The headers go out with the
+ * first draft, so a turn without one is answered exactly like a non-streaming request.
+ */
+function draftWriter(res: ServerResponse): (text: string) => void {
+  let last = "";
+  return (text) => {
+    if (text === last || res.writableEnded || res.destroyed) return;
+    last = text;
+    if (!res.headersSent) {
+      res.writeHead(200, { "Content-Type": `${STREAM_TYPE}; charset=utf-8`, "Cache-Control": "no-store" });
+    }
+    res.write(`${JSON.stringify({ event: "draft", text } satisfies ChatStreamEvent)}\n`);
+  };
+}
+
+/** The result or failure of a turn: as the closing line if drafts were sent, else as a JSON response. */
+function sendOutcome(res: ServerResponse, status: number, body: ChatApiResponse | ChatApiErrorBody): void {
+  if (!res.headersSent) {
+    sendJson(res, status, body);
+    return;
+  }
+  const event: ChatStreamEvent =
+    "error" in body ? { event: "error", ...body } : { event: "final", response: body };
+  res.end(`${JSON.stringify(event)}\n`);
 }
 
 async function readBody(req: IncomingMessage): Promise<string> {
@@ -153,6 +183,8 @@ export type ChatServerDependencies = {
   readonly documents?: DocumentAnswerer;
   /** Rejects when the database cannot serve requests; supplied with persistence, reported by GET /health. */
   readonly checkDatabase?: () => Promise<unknown>;
+  /** Host names accepted besides the loopback names (see requestGuard.ts). */
+  readonly allowedHosts?: readonly string[];
   /** Overrides of DEFAULT_LIMITS. */
   readonly limits?: Partial<Limits>;
   /** Monotonic milliseconds for the limit windows; injectable for tests. */
@@ -292,6 +324,7 @@ async function handleChat(
         newOperationId,
         log,
         authThrottle: limiter.authThrottle(client),
+        ...(req.headers.accept?.includes(STREAM_TYPE) ? { onDraft: draftWriter(res) } : {}),
         ...(interpret === null ? {} : { interpret }),
         ...(converse === null ? {} : { converse }),
         ...(documents === undefined ? {} : { documents }),
@@ -347,10 +380,10 @@ async function handleChat(
       ...turn.response,
       ...(account === undefined ? {} : { account }),
     } satisfies ChatApiResponse;
-    sendJson(res, 200, body);
+    sendOutcome(res, 200, body);
   } catch (error) {
     // Nothing was stored for this turn: state and history are as before, so the client can resend.
-    if (error instanceof AuthThrottledError) {
+    if (error instanceof AuthThrottledError && !res.headersSent) {
       log.info("chat.auth_throttled", { durationMs: elapsedMs(start), retryAfterSeconds: error.retryAfterSeconds });
       sendTooManyRequests(res, "auth_throttled", error.retryAfterSeconds);
       return;
@@ -358,9 +391,9 @@ async function handleChat(
     const category = llmErrorCategory(error);
     log.error("chat.error", { durationMs: elapsedMs(start), ...describeError(error), llmCategory: category });
     if (category !== null && isTransient(category)) {
-      sendJson(res, 503, { error: ERROR_MESSAGES.unavailable });
+      sendOutcome(res, 503, { error: ERROR_MESSAGES.unavailable });
     } else {
-      sendJson(res, 500, { error: ERROR_MESSAGES.internal });
+      sendOutcome(res, 500, { error: ERROR_MESSAGES.internal });
     }
   } finally {
     // Only the request that took the lock or the turn slot releases it.
@@ -430,10 +463,20 @@ export function createChatServer(dependencies: ChatServerDependencies = {}): Cha
     activeTurns: new Set(),
     limiter: createLimiter(dependencies.limits, dependencies.now),
   };
+  const checkHeaders = createHeaderCheck(dependencies.allowedHosts);
+  /** Refused before anything is read or counted. Header values are client input and not logged. */
+  const reject = (res: ServerResponse, status: number, reason: string) => {
+    console.log(JSON.stringify({ time: new Date().toISOString(), event: "request.rejected", reason }));
+    sendJson(res, status, { error: ERROR_MESSAGES.invalidRequest });
+  };
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
     try {
-      if (req.method === "POST" && req.url === "/api/chat") {
-        await handleChat(req, res, resolved);
+      const violation = checkHeaders(req.headers);
+      if (violation !== null) {
+        reject(res, 403, violation);
+      } else if (req.method === "POST" && req.url === "/api/chat") {
+        if (isJsonContent(req.headers["content-type"])) await handleChat(req, res, resolved);
+        else reject(res, 415, "content_type");
       } else if (req.method === "GET" && req.url === "/health") {
         await handleHealth(res, dependencies.checkDatabase);
       } else {
@@ -442,9 +485,7 @@ export function createChatServer(dependencies: ChatServerDependencies = {}): Cha
     } catch (error) {
       // Chat errors are handled in handleChat; this is a last-resort safety net.
       console.error(JSON.stringify({ time: new Date().toISOString(), event: "server.error", ...describeError(error) }));
-      if (!res.headersSent) {
-        sendJson(res, 500, { error: ERROR_MESSAGES.internal });
-      }
+      if (!res.writableEnded) sendOutcome(res, 500, { error: ERROR_MESSAGES.internal });
     }
   };
   const running = new Set<Promise<void>>();

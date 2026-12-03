@@ -5,7 +5,7 @@ import { Header } from './components/Header'
 import { useChat } from './useChat'
 
 function App() {
-  const { items, account, busy, send } = useChat()
+  const { items, account, busy, draft, send } = useChat()
 
   return (
     <div className="app">
@@ -20,6 +20,7 @@ function App() {
               : 'Wie kann ich Ihnen helfen?'
           }
           busy={busy}
+          draft={draft}
           onSend={(text) => void send(text)}
         />
       </main>

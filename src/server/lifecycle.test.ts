@@ -25,6 +25,7 @@ async function setup(t: TestContext, dependencies: ChatServerDependencies = {}) 
   const send = async (message: string, conversationId?: string, signal?: AbortSignal) => {
     const res = await fetch(`${url}/api/chat`, {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message, conversationId }),
       ...(signal ? { signal } : {}),
     });

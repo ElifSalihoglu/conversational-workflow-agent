@@ -47,6 +47,12 @@ export type ChatDependencies = WorkflowServices & {
   readonly documents?: DocumentAnswerer;
   /** The turn's logger and shared deadline; created here when the caller does not need it (see createTurnContext). */
   readonly llm?: LlmCallContext;
+  /**
+   * Receives previews of generated answers (general and document questions) while
+   * they are written. Workflow replies are never previewed; the returned response
+   * is authoritative.
+   */
+  readonly onDraft?: (text: string) => void;
   /** Generates the operationId for a new workflow; injectable for tests. */
   readonly newOperationId?: () => string;
   readonly log?: EventLogger;
@@ -80,7 +86,7 @@ export async function handleChatMessage(
   deps: ChatDependencies,
   context: SelectedContext = NO_CONTEXT,
 ): Promise<ChatTurn> {
-  const { route, interpret, converse, newOperationId = randomUUID, log = noopLogger } = deps;
+  const { route, interpret, converse, onDraft, newOperationId = randomUUID, log = noopLogger } = deps;
   const workflows = deps.workflows ?? createWorkflowRegistry(deps);
   // One logger and one time budget for every LLM call of this turn (router, then interpreter).
   const llm = deps.llm ?? createTurnContext(log);
@@ -94,6 +100,7 @@ export async function handleChatMessage(
     chatSummary: context.summary,
     ...(interpret ? { interpret } : {}),
     ...(converse ? { converse } : {}),
+    ...(onDraft ? { onDraft } : {}),
   };
   // Exact whole-message match only; mixed messages continue below unchanged.
   const smallTalk = detectSmallTalk(message);
@@ -136,7 +143,7 @@ export async function handleChatMessage(
         return { response: { type: "clarification", reply: WORKFLOW_MESSAGES.mixedIntentIdle }, state: IDLE };
       }
       return {
-        response: await knowledge.document(message, { log, llm, declineReply: FAQ_FALLBACK_MESSAGE }),
+        response: await knowledge.document(message, { log, llm, declineReply: FAQ_FALLBACK_MESSAGE, onDraft }),
         state: IDLE,
       };
     }
@@ -153,6 +160,7 @@ export async function handleChatMessage(
         llm,
         declineReply: FAQ_FALLBACK_MESSAGE,
         unavailableReply: WORKFLOW_MESSAGES.generalUnavailable,
+        onDraft,
       });
       return {
         response: general.response,

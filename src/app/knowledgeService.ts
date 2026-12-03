@@ -30,6 +30,8 @@ export type DocumentQuestion = {
   readonly declineReply: string;
   /** Appended after any reply: what a paused workflow still needs. */
   readonly resume?: string | undefined;
+  /** Receives checked previews of the answer while it is generated; the result replaces them. */
+  readonly onDraft?: ((text: string) => void) | undefined;
 };
 
 export type KnowledgeService = {
@@ -90,11 +92,17 @@ export function createKnowledgeService({
 
     faq: (faqId, resume) => ({ type: "faq", reply: withResume(getFaqAnswer(faqId), resume), faqId }),
 
-    async document(question, { log, llm, secrets = [], declineReply, resume }) {
+    async document(question, { log, llm, secrets = [], declineReply, resume, onDraft }) {
       const fallback = (reply: string): ChatResponse => ({ type: "fallback", reply: withResume(reply, resume) });
       if (documents === undefined) return fallback(declineReply);
 
-      const call: LlmCallContext = { ...llm, log: llm?.log ?? log };
+      const call: LlmCallContext = {
+        ...llm,
+        log: llm?.log ?? log,
+        ...(onDraft
+          ? { onDraft: (draft: string) => void (outputViolation(draft) !== "solicits_credentials" && onDraft(draft)) }
+          : {}),
+      };
       let answer: GroundedAnswer;
       try {
         answer = await byDeadline(documents(question, { secrets, call }), call.deadline);

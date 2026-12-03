@@ -32,7 +32,7 @@ async function startServer(t: TestContext, overrides: ChatServerDependencies = {
   t.after(stop);
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/chat`;
   const send = async (message: string, conversationId?: string) => {
-    const res = await fetch(url, { method: "POST", body: JSON.stringify({ message, conversationId }) });
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },  body: JSON.stringify({ message, conversationId }) });
     assert.equal(res.status, 200);
     return (await res.json()) as Record<string, string>;
   };

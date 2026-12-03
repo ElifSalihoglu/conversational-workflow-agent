@@ -6,15 +6,19 @@ import { describeError } from "../observability/logger";
 import { readDatabaseUrl, resolveRagConfig } from "../rag/config";
 import { createRagRuntime } from "../rag/runtime";
 import { createPool } from "../rag/store";
+import { DEMO_DEPENDENCIES, resolveLlmMode } from "./llmMode";
 import { createChatServer } from "./server";
 import { createShutdown } from "./shutdown";
 
-const HOST = "127.0.0.1";
+// Loopback unless told otherwise; in a container the server must listen on all its interfaces.
+const HOST = process.env.HOST?.trim() || "127.0.0.1";
+const ALLOWED_HOSTS = (process.env.ALLOWED_HOSTS ?? "").split(",").map((host) => host.trim()).filter(Boolean);
 const PORT = Number(process.env.PORT ?? 3000);
 
 // Fail fast on invalid OPENAI_* settings instead of at the first chat message.
 const llmConfig = resolveLlmConfig();
-console.log(JSON.stringify({ time: new Date().toISOString(), event: "server.config", model: resolveModel(), ...llmConfig }));
+const llmMode = resolveLlmMode();
+console.log(JSON.stringify({ time: new Date().toISOString(), event: "server.config", llmMode, model: resolveModel(), ...llmConfig }));
 
 // Same for RAG_*. Disabled by default; the database URL is never logged.
 const rag = resolveRagConfig();
@@ -42,7 +46,12 @@ async function openPersistence() {
 const { persistence, kind, migrations, close } = await openPersistence();
 console.log(JSON.stringify({ time: new Date().toISOString(), event: "storage.config", persistence: kind, migrationsApplied: migrations }));
 
-const server = createChatServer({ ...persistence, ...(documents ? { documents } : {}) });
+const server = createChatServer({
+  ...persistence,
+  ...(documents ? { documents } : {}),
+  ...(llmMode === "demo" ? DEMO_DEPENDENCIES : {}),
+  allowedHosts: ALLOWED_HOSTS,
+});
 server.listen(PORT, HOST, () => {
   console.log(`API running at http://${HOST}:${PORT}`);
 });

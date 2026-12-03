@@ -10,6 +10,7 @@
     "start": "tsx --env-file=.env src/server/main.ts",
     "eval:faq": "tsx --env-file=.env eval/runFaqEval.ts",
     "eval:faq:hard": "tsx --env-file=.env eval/runFaqHardEval.ts",
+    "eval:final": "tsx eval/final/run.ts",
     "rag:ingest": "tsx --env-file=.env src/rag/ingestCli.ts",
     "test:rag": "node --import tsx --test --test-concurrency=1 src/rag/store.integration.ts src/rag/retrieve.integration.ts",
     "test:db": "node --import tsx --test --test-concurrency=1 src/db/persistence.integration.ts"

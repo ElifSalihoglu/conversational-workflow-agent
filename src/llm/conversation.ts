@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { ConversationMessage } from "../conversation/history";
 import { getOpenAIClient, requestStructuredOutput, responseFailureCategory } from "./openai";
 import type { LlmCallContext, LlmErrorCategory } from "./reliability";
+import { partialJsonString } from "./streaming";
 
 /*
  * General conversation component: casual chat and general educational
@@ -74,6 +75,9 @@ const INSTRUCTIONS = [
   "Output: outcome ANSWER with the reply text, or outcome DECLINE with reply null.",
 ].join("\n");
 
+/** Reply text is read from a stream only once the outcome before it says ANSWER. */
+const DRAFT_START = /^\s*\{\s*"outcome"\s*:\s*"ANSWER"\s*,\s*"reply"\s*:\s*"/;
+
 /** Deterministic normalisation: an answer without text is a decline. */
 export function toGeneratedReply(output: GeneratorOutput): GeneratedReply {
   const reply = output.reply?.trim() ?? "";
@@ -85,6 +89,11 @@ export async function generateGeneralReply(
   client: OpenAI = getOpenAIClient(),
   call: LlmCallContext = {},
 ): Promise<GeneratedReply> {
+  const { onDraft } = call;
+  const onText = onDraft && ((output: string) => {
+    const start = DRAFT_START.exec(output);
+    if (start) onDraft(partialJsonString(output.slice(start[0].length)));
+  });
   const response = await requestStructuredOutput(
     client,
     {
@@ -94,6 +103,7 @@ export async function generateGeneralReply(
       name: "general_reply",
       component: "conversation",
       maxOutputTokens: MAX_OUTPUT_TOKENS,
+      ...(onText ? { onText } : {}),
     },
     (cause, category) => new ConversationError("Conversation request failed", { cause, category }),
     call,

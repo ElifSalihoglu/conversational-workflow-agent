@@ -1,6 +1,6 @@
 # Knowledge and RAG
 
-Answering questions from documents, with citations. **It is disabled and cannot be enabled yet:** no relevance gate has been evaluated, and with `RAG_ENABLED=true` the server refuses to start. The pipeline is built and tested with fakes; how well it retrieves and answers with the real models is [not measured](#deferred-to-final-evaluation).
+Answering questions from documents, with citations. **It is disabled:** the application configures no relevance gate, so with `RAG_ENABLED=true` the server refuses to start. The pipeline was [evaluated once](#evaluation) with the real models, and the result did not support enabling it.
 
 See also: [architecture](architecture.md), [security](security.md#document-answering-rag), [evaluation](evaluation.md).
 
@@ -20,7 +20,7 @@ a question  router or interpreter: DOCUMENT_QUESTION
 | Ingest | `ingest.ts`, `embeddings.ts`, `store.ts` | `text-embedding-3-small` (1536 dimensions). Embeddings of known content hashes are reused; only changed rows are written. Each source is replaced in one transaction, so a failed run keeps that source's old rows and can be rerun |
 | Retrieve | `retrieve.ts`, `rrf.ts` | The question is sanitized, then German full-text search and exact cosine search return 20 candidates each, merged by Reciprocal Rank Fusion (k = 60); the best `RAG_TOP_K` remain |
 | Gate | `generate.ts` (`RelevanceGate`) | Required, with no default. It can only remove chunks. Vector search always returns its nearest chunks and RRF scores are not confidence, so nothing is answered ungated |
-| Generate | `generate.ts` | Whole chunks up to 3 000 estimated tokens of evidence. The answer is accepted only with at least one citation, all of them ids that were supplied. Source metadata is built by code |
+| Generate | `generate.ts` | Whole chunks up to 3 000 estimated tokens of evidence. The answer is accepted only with at least one citation, all of them ids that were supplied. Source metadata is built by code. The output lists the citations before the text, so that a [streamed preview](architecture.md#streaming) can be checked against them |
 | Compose | `runtime.ts`, `src/app/knowledgeService.ts` | The only production wiring. Replies have type `knowledge` with `citations` |
 
 ## In the conversation
@@ -71,6 +71,8 @@ npm run rag:ingest -- --dry-run --prune   # also lists rows that would be remove
 npm run rag:ingest -- --prune             # ingests, then removes them
 ```
 
+With Docker Compose the same tool runs in the backend image ([commands](../README.md#docker-compose)).
+
 Without a database or `.env`, `npx tsx src/rag/ingestCli.ts --dry-run` checks loading and chunking only; it assumes an empty store and cannot say what pruning would delete.
 
 Rows of deleted or renamed files are **kept** by default and reported. `--prune` removes them, each source in one transaction, only after every file was ingested. It is refused, before anything is embedded, written or deleted (in a dry run too), when:
@@ -81,19 +83,22 @@ Rows of deleted or renamed files are **kept** by default and reported. `--prune`
 
 A rename keeps the stored embedding of unchanged text. If every file really was renamed or replaced at once, ingest without `--prune` first; the next `--prune` then finds the new sources and removes the old ones.
 
-## Deferred to final evaluation
+## Evaluation
 
-None of the following has been done. All three need paid API calls.
+Run once on 2026-12-03 ([figures, failed cases and limits](evaluation.md#final-evaluation)). A cosine-similarity threshold of 0.52, chosen on the calibration set, served as candidate gate; it exists only in `eval/final/`.
 
-| Item | Open question |
+| Held-out | Result |
 |---|---|
-| **Live evaluation** | Retrieval quality, answer grounding, citation accuracy, how the model follows the provenance rules, and its resistance to injected text, with the real models. There is no RAG evaluation set yet |
-| **Relevance calibration** | Which relevance gate to use and where its limits lie, measured on real retrieval results. Until then RAG stays disabled |
-| **FAQ regression** | The router and interpreter prompts changed for `DOCUMENT_QUESTION`, which affects them **even while RAG is disabled**. FAQ routing and the other intents have not been re-measured |
+| Retrieval, top 5 | hit and recall 100 %, MRR 0.95 |
+| Answerable questions answered correctly | 75 % (15/20), target 80 % |
+| Unanswerable questions declined | 7/7 |
+| Invented facts found in replies | none (reviewed by the assistant, not independently) |
+
+**Decision: RAG stays disabled.** The errors were mostly refusals to answer, but the target set beforehand was missed, and the sample is small. Enabling it later means choosing to accept that or improving the answer step, adding the gate to the application, and measuring again on new cases.
 
 ## Known limitations
 
-- Cannot be enabled until a relevance gate exists; no threshold was invented in its place.
+- Cannot be enabled: the application has no relevance gate, and the [evaluated threshold](#evaluation) was not adopted.
 - Citations show which passages the model points to, not that every statement follows from them.
 - The knowledge base is not a legal review. Long statutes were checked only in the cited sections, and the information reflects 2026-12-03. Review it by 2027-01-01: the EEG 2023 is approved only until 2026-12-31 and its successor was not law at the time of checking.
 - Nothing re-checks sources or removes expired documents; validity only affects the prompt and the notices.
@@ -102,4 +107,4 @@ None of the following has been done. All three need paid API calls.
 - Token counts are estimates. The five largest evidence entries come close to the 3 000-token budget; a chunk that does not fit is left out.
 - A dry run applies no migrations, so with `DATABASE_URL` it needs a database that has been migrated.
 - Rows stored without a classification are not presented as law, but get no notice. Ingestion from the shipped manifest creates none.
-- The citation display in the frontend has not been checked visually.
+- The citation display and the streamed preview in the frontend have not been checked visually.
