@@ -1,0 +1,989 @@
+{
+  "verifiedOn": "2026-12-03",
+  "notes": [
+    "industry_fact: original German summaries of the listed pages; not legal advice. Long statutes were checked in the cited sections only.",
+    "fictional_policy: invented for this demo; tariffs, prices, fees and processes describe no real company. FAQ answers and workflow rules in src/ stay authoritative.",
+    "validFrom/validUntil: period the document's time-bound statements apply to, set only where applicable.",
+    "Review on 2027-01-01 at the latest: the EEG 2023 is approved under EU state aid law only until 2026-12-31 and its successor was not adopted on 2026-12-03."
+  ],
+  "documents": [
+    {
+      "path": "abrechnung/abrechnungsfristen-und-guthaben.md",
+      "category": "abrechnung",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "sources": [
+        "https://www.gesetze-im-internet.de/enwg_2005/__40b.html",
+        "https://www.gesetze-im-internet.de/enwg_2005/__40c.html",
+        "https://www.gesetze-im-internet.de/stromgvv/__12.html",
+        "https://www.gesetze-im-internet.de/stromgvv/__13.html"
+      ]
+    },
+    {
+      "path": "abrechnung/abschlag-aendern-richtlinie.md",
+      "category": "abrechnung",
+      "classification": "fictional_policy",
+      "sources": []
+    },
+    {
+      "path": "abrechnung/abschlagszahlungen-rechtsrahmen.md",
+      "category": "abrechnung",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "sources": [
+        "https://www.gesetze-im-internet.de/enwg_2005/__41b.html",
+        "https://www.gesetze-im-internet.de/stromgvv/__13.html",
+        "https://www.verbraucherzentrale.de/wissen/energie/preise-tarife-anbieterwechsel/energieanbieter-fordert-hoehere-abschlaege-das-ist-zu-tun-66677"
+      ]
+    },
+    {
+      "path": "abrechnung/musterrechnung.pdf",
+      "category": "abrechnung",
+      "classification": "fictional_policy",
+      "sources": []
+    },
+    {
+      "path": "abrechnung/rechnungsinhalte.md",
+      "category": "abrechnung",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "sources": [
+        "https://www.gesetze-im-internet.de/enwg_2005/__40.html",
+        "https://www.bundesnetzagentur.de/DE/Vportal/Energie/RechnungenSperrungen/start.html"
+      ]
+    },
+    {
+      "path": "abrechnung/schaetzung-und-rechnungskorrektur.md",
+      "category": "abrechnung",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "sources": [
+        "https://www.gesetze-im-internet.de/enwg_2005/__40a.html",
+        "https://www.gesetze-im-internet.de/stromgvv/__17.html",
+        "https://www.gesetze-im-internet.de/stromgvv/__18.html"
+      ]
+    },
+    {
+      "path": "abschlag-und-abrechnung.md",
+      "category": "bestand",
+      "classification": "fictional_policy",
+      "sources": []
+    },
+    {
+      "path": "kundenservice/beschwerde-und-schlichtung.md",
+      "category": "kundenservice",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "sources": [
+        "https://www.gesetze-im-internet.de/enwg_2005/__111a.html",
+        "https://www.gesetze-im-internet.de/enwg_2005/__111b.html",
+        "https://www.bundesnetzagentur.de/DE/Vportal/Energie/BeschwerdeSchlichtung/start.html",
+        "https://www.bundesnetzagentur.de/DE/Vportal/Schlichtung/Schlichtung_Energie/start.html"
+      ]
+    },
+    {
+      "path": "kundenservice/chat-assistent-richtlinie.md",
+      "category": "kundenservice",
+      "classification": "fictional_policy",
+      "sources": []
+    },
+    {
+      "path": "kundenservice/rueckruf-und-anmeldung-richtlinie.md",
+      "category": "kundenservice",
+      "classification": "fictional_policy",
+      "sources": []
+    },
+    {
+      "path": "messung/ablesung-zutritt-pruefung.md",
+      "category": "messung",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "sources": [
+        "https://www.gesetze-im-internet.de/enwg_2005/__40a.html",
+        "https://www.gesetze-im-internet.de/stromgvv/__8.html",
+        "https://www.gesetze-im-internet.de/stromgvv/__9.html",
+        "https://www.gesetze-im-internet.de/stromgvv/__11.html"
+      ]
+    },
+    {
+      "path": "messung/zaehlerarten-und-messentgelte.md",
+      "category": "messung",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "sources": [
+        "https://www.gesetze-im-internet.de/messbg/__29.html",
+        "https://www.gesetze-im-internet.de/messbg/__5.html",
+        "https://www.gesetze-im-internet.de/messbg/__6.html",
+        "https://www.gesetze-im-internet.de/messbg/__34.html",
+        "https://www.bundesnetzagentur.de/DE/Vportal/Energie/Metering/artikel.html",
+        "https://www.gesetze-im-internet.de/messbg/__30.html",
+        "https://www.gesetze-im-internet.de/messbg/__32.html"
+      ]
+    },
+    {
+      "path": "messung/zaehlerservice-richtlinie.json",
+      "category": "messung",
+      "classification": "fictional_policy",
+      "sources": []
+    },
+    {
+      "path": "photovoltaik/dachanlagen-netzanschluss-register.md",
+      "category": "photovoltaik",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "validityNote": "Stand 03.12.2026: EEG 2023; die EEG-Novelle 2027 war noch nicht beschlossen.",
+      "sources": [
+        "https://www.gesetze-im-internet.de/eeg_2014/__8.html",
+        "https://www.gesetze-im-internet.de/eeg_2014/__21b.html",
+        "https://www.gesetze-im-internet.de/mastrv/__5.html",
+        "https://www.verbraucherzentrale.de/wissen/energie/erneuerbare-energien/marktstammdatenregister-das-muessen-sie-bei-solaranlage-und-co-wissen-33124"
+      ]
+    },
+    {
+      "path": "photovoltaik/einspeiseverguetung-2026.md",
+      "category": "photovoltaik",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "validFrom": "2026-08-01",
+      "validUntil": "2026-12-31",
+      "validityNote": "Die genannten Fördersätze gelten nur für Inbetriebnahmen vom 01.08.2026 bis 31.12.2026; die Regelung ab 2027 war am 03.12.2026 noch nicht beschlossen.",
+      "sources": [
+        "https://www.bundesnetzagentur.de/DE/Fachthemen/ElektrizitaetundGas/ErneuerbareEnergien/EEG_Foerderung/start.html",
+        "https://www.gesetze-im-internet.de/eeg_2014/__49.html",
+        "https://www.gesetze-im-internet.de/eeg_2014/__51.html",
+        "https://www.verbraucherzentrale.de/wissen/energie/erneuerbare-energien/photovoltaik-was-bei-der-planung-einer-solaranlage-wichtig-ist-5574",
+        "https://www.bundestag.de/dokumente/textarchiv/2026/kw46-de-erneuerbare-energien-1232566",
+        "https://www.bundestag.de/presse/hib/kurzmeldungen-1211152"
+      ]
+    },
+    {
+      "path": "photovoltaik/solarkunden-richtlinie.md",
+      "category": "photovoltaik",
+      "classification": "fictional_policy",
+      "sources": []
+    },
+    {
+      "path": "photovoltaik/steckersolargeraete.md",
+      "category": "photovoltaik",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "validityNote": "Stand 03.12.2026: EEG 2023; die EEG-Novelle 2027 war noch nicht beschlossen.",
+      "sources": [
+        "https://www.gesetze-im-internet.de/eeg_2014/__8.html",
+        "https://www.gesetze-im-internet.de/mastrv/__5.html",
+        "https://www.verbraucherzentrale.de/wissen/energie/erneuerbare-energien/balkonkraftwerk-solarstrom-vom-balkon-direkt-in-die-steckdose-44715"
+      ]
+    },
+    {
+      "path": "photovoltaik/steuern-photovoltaik.md",
+      "category": "photovoltaik",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "sources": [
+        "https://www.gesetze-im-internet.de/ustg_1980/__12.html",
+        "https://www.gesetze-im-internet.de/estg/__3.html"
+      ]
+    },
+    {
+      "path": "regulierung/marktrollen.md",
+      "category": "regulierung",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "sources": [
+        "https://www.gesetze-im-internet.de/enwg_2005/__36.html",
+        "https://www.gesetze-im-internet.de/enwg_2005/__40.html",
+        "https://www.gesetze-im-internet.de/messbg/__5.html",
+        "https://www.gesetze-im-internet.de/eeg_2014/__8.html",
+        "https://www.bundesnetzagentur.de/DE/Vportal/Energie/Vertragsarten/start.html"
+      ]
+    },
+    {
+      "path": "regulierung/steuerbare-verbrauchseinrichtungen.md",
+      "category": "regulierung",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "validFrom": "2024-01-01",
+      "sources": [
+        "https://www.bundesnetzagentur.de/DE/Vportal/Energie/SteuerbareVBE/artikel.html",
+        "https://www.gesetze-im-internet.de/enwg_2005/__14a.html",
+        "https://www.gesetze-im-internet.de/messbg/__29.html"
+      ]
+    },
+    {
+      "path": "regulierung/stromkennzeichnung.md",
+      "category": "regulierung",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "sources": [
+        "https://www.gesetze-im-internet.de/enwg_2005/__42.html"
+      ]
+    },
+    {
+      "path": "serviceleistungen.json",
+      "category": "bestand",
+      "classification": "fictional_policy",
+      "sources": []
+    },
+    {
+      "path": "tarife/preisbestandteile-strom.md",
+      "category": "tarife",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "sources": [
+        "https://www.gesetze-im-internet.de/enwg_2005/__40.html",
+        "https://www.gesetze-im-internet.de/ustg_1980/__12.html",
+        "https://www.bundesnetzagentur.de/DE/Vportal/Energie/RechnungenSperrungen/start.html"
+      ]
+    },
+    {
+      "path": "tarife/preisgarantie-und-bonus-richtlinie.md",
+      "category": "tarife",
+      "classification": "fictional_policy",
+      "sources": []
+    },
+    {
+      "path": "tarife/tarifarten-und-begriffe.md",
+      "category": "tarife",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "sources": [
+        "https://www.gesetze-im-internet.de/enwg_2005/__41a.html",
+        "https://www.bundesnetzagentur.de/DE/Vportal/Energie/Metering/artikel.html"
+      ]
+    },
+    {
+      "path": "tarife/tarifuebersicht.pdf",
+      "category": "tarife",
+      "classification": "fictional_policy",
+      "validFrom": "2026-10-01",
+      "sources": []
+    },
+    {
+      "path": "tarife/tarifwechsel-richtlinie.json",
+      "category": "tarife",
+      "classification": "fictional_policy",
+      "sources": []
+    },
+    {
+      "path": "umzug.md",
+      "category": "bestand",
+      "classification": "fictional_policy",
+      "sources": []
+    },
+    {
+      "path": "umzug/umzug-ablauf-richtlinie.md",
+      "category": "umzug",
+      "classification": "fictional_policy",
+      "sources": []
+    },
+    {
+      "path": "umzug/umzug-rechtlicher-rahmen.md",
+      "category": "umzug",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "sources": [
+        "https://www.gesetze-im-internet.de/enwg_2005/__41b.html",
+        "https://www.gesetze-im-internet.de/stromgvv/__2.html",
+        "https://www.gesetze-im-internet.de/stromgvv/__12.html",
+        "https://www.bundesnetzagentur.de/DE/Vportal/Energie/KuendigungLieferantenwechsel/Lieferantenwechsel/start.html"
+      ]
+    },
+    {
+      "path": "vertrag/energieliefervertrag-inhalte.md",
+      "category": "vertrag",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "sources": [
+        "https://www.gesetze-im-internet.de/enwg_2005/__41.html",
+        "https://www.gesetze-im-internet.de/enwg_2005/__41b.html",
+        "https://www.gesetze-im-internet.de/bgb/__355.html"
+      ]
+    },
+    {
+      "path": "vertrag/grundversorgung-und-ersatzversorgung.md",
+      "category": "vertrag",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "sources": [
+        "https://www.gesetze-im-internet.de/enwg_2005/__36.html",
+        "https://www.gesetze-im-internet.de/enwg_2005/__38.html",
+        "https://www.gesetze-im-internet.de/stromgvv/__2.html",
+        "https://www.gesetze-im-internet.de/stromgvv/__20.html",
+        "https://www.bundesnetzagentur.de/DE/Vportal/Energie/Vertragsarten/Grundversorgung/start.html"
+      ]
+    },
+    {
+      "path": "vertrag/laufzeit-und-kuendigung.md",
+      "category": "vertrag",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "sources": [
+        "https://www.gesetze-im-internet.de/bgb/__309.html",
+        "https://www.gesetze-im-internet.de/bgb/__312k.html",
+        "https://www.gesetze-im-internet.de/stromgvv/__20.html",
+        "https://www.gesetze-im-internet.de/enwg_2005/__41.html",
+        "https://www.gesetze-im-internet.de/enwg_2005/__41b.html"
+      ]
+    },
+    {
+      "path": "vertrag/lieferantenwechsel.md",
+      "category": "vertrag",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "sources": [
+        "https://www.gesetze-im-internet.de/enwg_2005/__20a.html",
+        "https://www.gesetze-im-internet.de/enwg_2005/__41.html",
+        "https://www.bundesnetzagentur.de/DE/Vportal/Energie/KuendigungLieferantenwechsel/Lieferantenwechsel/start.html"
+      ]
+    },
+    {
+      "path": "vertrag/preisaenderungen.md",
+      "category": "vertrag",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "sources": [
+        "https://www.gesetze-im-internet.de/enwg_2005/__41.html",
+        "https://www.gesetze-im-internet.de/stromgvv/__5.html",
+        "https://www.verbraucherzentrale.de/wissen/energie/probleme-mit-vertraegen-und-rechnungen/preiserhoehungen-bei-strom-und-gas-was-ist-erlaubt-13201"
+      ]
+    },
+    {
+      "path": "zaehlerablesung.pdf",
+      "category": "bestand",
+      "classification": "fictional_policy",
+      "sources": []
+    },
+    {
+      "path": "zahlung/abwendungsvereinbarung.md",
+      "category": "zahlung",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "sources": [
+        "https://www.gesetze-im-internet.de/enwg_2005/__41g.html"
+      ]
+    },
+    {
+      "path": "zahlung/faelligkeit-zahlungsarten-vorauszahlung.md",
+      "category": "zahlung",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "sources": [
+        "https://www.gesetze-im-internet.de/enwg_2005/__40c.html",
+        "https://www.gesetze-im-internet.de/enwg_2005/__41.html",
+        "https://www.gesetze-im-internet.de/stromgvv/__14.html",
+        "https://www.gesetze-im-internet.de/stromgvv/__16.html",
+        "https://www.gesetze-im-internet.de/stromgvv/__17.html"
+      ]
+    },
+    {
+      "path": "zahlung/sepa-mahnung-raten-richtlinie.json",
+      "category": "zahlung",
+      "classification": "fictional_policy",
+      "sources": []
+    },
+    {
+      "path": "zahlung/versorgungsunterbrechung.md",
+      "category": "zahlung",
+      "classification": "industry_fact",
+      "verifiedOn": "2026-12-03",
+      "sources": [
+        "https://www.gesetze-im-internet.de/enwg_2005/__41f.html",
+        "https://www.gesetze-im-internet.de/stromgvv/__19.html",
+        "https://www.gesetze-im-internet.de/stromgvv/__21.html"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "url": "https://www.bundesnetzagentur.de/DE/Fachthemen/ElektrizitaetundGas/ErneuerbareEnergien/EEG_Foerderung/start.html",
+      "publisher": "Bundesnetzagentur",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "photovoltaik/einspeiseverguetung-2026.md"
+      ]
+    },
+    {
+      "url": "https://www.bundesnetzagentur.de/DE/Vportal/Energie/BeschwerdeSchlichtung/start.html",
+      "publisher": "Bundesnetzagentur",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "kundenservice/beschwerde-und-schlichtung.md"
+      ]
+    },
+    {
+      "url": "https://www.bundesnetzagentur.de/DE/Vportal/Energie/KuendigungLieferantenwechsel/Lieferantenwechsel/start.html",
+      "publisher": "Bundesnetzagentur",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "umzug/umzug-rechtlicher-rahmen.md",
+        "vertrag/lieferantenwechsel.md"
+      ]
+    },
+    {
+      "url": "https://www.bundesnetzagentur.de/DE/Vportal/Energie/Metering/artikel.html",
+      "publisher": "Bundesnetzagentur",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "messung/zaehlerarten-und-messentgelte.md",
+        "tarife/tarifarten-und-begriffe.md"
+      ]
+    },
+    {
+      "url": "https://www.bundesnetzagentur.de/DE/Vportal/Energie/RechnungenSperrungen/start.html",
+      "publisher": "Bundesnetzagentur",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "abrechnung/rechnungsinhalte.md",
+        "tarife/preisbestandteile-strom.md"
+      ]
+    },
+    {
+      "url": "https://www.bundesnetzagentur.de/DE/Vportal/Energie/SteuerbareVBE/artikel.html",
+      "publisher": "Bundesnetzagentur",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "regulierung/steuerbare-verbrauchseinrichtungen.md"
+      ]
+    },
+    {
+      "url": "https://www.bundesnetzagentur.de/DE/Vportal/Energie/Vertragsarten/Grundversorgung/start.html",
+      "publisher": "Bundesnetzagentur",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "vertrag/grundversorgung-und-ersatzversorgung.md"
+      ]
+    },
+    {
+      "url": "https://www.bundesnetzagentur.de/DE/Vportal/Energie/Vertragsarten/start.html",
+      "publisher": "Bundesnetzagentur",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "regulierung/marktrollen.md"
+      ]
+    },
+    {
+      "url": "https://www.bundesnetzagentur.de/DE/Vportal/Schlichtung/Schlichtung_Energie/start.html",
+      "publisher": "Bundesnetzagentur",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "kundenservice/beschwerde-und-schlichtung.md"
+      ]
+    },
+    {
+      "url": "https://www.bundestag.de/dokumente/textarchiv/2026/kw46-de-erneuerbare-energien-1232566",
+      "publisher": "Deutscher Bundestag",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "pageDate": "2026-11-12",
+      "usedBy": [
+        "photovoltaik/einspeiseverguetung-2026.md"
+      ]
+    },
+    {
+      "url": "https://www.bundestag.de/presse/hib/kurzmeldungen-1211152",
+      "publisher": "Deutscher Bundestag",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "pageDate": "2026-09-10",
+      "usedBy": [
+        "photovoltaik/einspeiseverguetung-2026.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/bgb/__309.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "vertrag/laufzeit-und-kuendigung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/bgb/__312k.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "vertrag/laufzeit-und-kuendigung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/bgb/__355.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "vertrag/energieliefervertrag-inhalte.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/eeg_2014/__21b.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "photovoltaik/dachanlagen-netzanschluss-register.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/eeg_2014/__49.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "photovoltaik/einspeiseverguetung-2026.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/eeg_2014/__51.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "photovoltaik/einspeiseverguetung-2026.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/eeg_2014/__8.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "photovoltaik/dachanlagen-netzanschluss-register.md",
+        "photovoltaik/steckersolargeraete.md",
+        "regulierung/marktrollen.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/enwg_2005/__111a.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "kundenservice/beschwerde-und-schlichtung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/enwg_2005/__111b.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "kundenservice/beschwerde-und-schlichtung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/enwg_2005/__14a.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "regulierung/steuerbare-verbrauchseinrichtungen.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/enwg_2005/__20a.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "vertrag/lieferantenwechsel.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/enwg_2005/__36.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "regulierung/marktrollen.md",
+        "vertrag/grundversorgung-und-ersatzversorgung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/enwg_2005/__38.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "vertrag/grundversorgung-und-ersatzversorgung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/enwg_2005/__40.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "abrechnung/rechnungsinhalte.md",
+        "regulierung/marktrollen.md",
+        "tarife/preisbestandteile-strom.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/enwg_2005/__40a.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "abrechnung/schaetzung-und-rechnungskorrektur.md",
+        "messung/ablesung-zutritt-pruefung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/enwg_2005/__40b.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "abrechnung/abrechnungsfristen-und-guthaben.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/enwg_2005/__40c.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "abrechnung/abrechnungsfristen-und-guthaben.md",
+        "zahlung/faelligkeit-zahlungsarten-vorauszahlung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/enwg_2005/__41.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "vertrag/energieliefervertrag-inhalte.md",
+        "vertrag/laufzeit-und-kuendigung.md",
+        "vertrag/lieferantenwechsel.md",
+        "vertrag/preisaenderungen.md",
+        "zahlung/faelligkeit-zahlungsarten-vorauszahlung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/enwg_2005/__41a.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "tarife/tarifarten-und-begriffe.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/enwg_2005/__41b.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "abrechnung/abschlagszahlungen-rechtsrahmen.md",
+        "umzug/umzug-rechtlicher-rahmen.md",
+        "vertrag/energieliefervertrag-inhalte.md",
+        "vertrag/laufzeit-und-kuendigung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/enwg_2005/__41f.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "zahlung/versorgungsunterbrechung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/enwg_2005/__41g.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "zahlung/abwendungsvereinbarung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/enwg_2005/__42.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "regulierung/stromkennzeichnung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/estg/__3.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "photovoltaik/steuern-photovoltaik.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/mastrv/__5.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "photovoltaik/dachanlagen-netzanschluss-register.md",
+        "photovoltaik/steckersolargeraete.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/messbg/__29.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "messung/zaehlerarten-und-messentgelte.md",
+        "regulierung/steuerbare-verbrauchseinrichtungen.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/messbg/__30.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "messung/zaehlerarten-und-messentgelte.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/messbg/__32.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "messung/zaehlerarten-und-messentgelte.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/messbg/__34.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "messung/zaehlerarten-und-messentgelte.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/messbg/__5.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "messung/zaehlerarten-und-messentgelte.md",
+        "regulierung/marktrollen.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/messbg/__6.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "messung/zaehlerarten-und-messentgelte.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/stromgvv/__11.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "messung/ablesung-zutritt-pruefung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/stromgvv/__12.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "abrechnung/abrechnungsfristen-und-guthaben.md",
+        "umzug/umzug-rechtlicher-rahmen.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/stromgvv/__13.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "abrechnung/abrechnungsfristen-und-guthaben.md",
+        "abrechnung/abschlagszahlungen-rechtsrahmen.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/stromgvv/__14.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "zahlung/faelligkeit-zahlungsarten-vorauszahlung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/stromgvv/__16.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "zahlung/faelligkeit-zahlungsarten-vorauszahlung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/stromgvv/__17.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "abrechnung/schaetzung-und-rechnungskorrektur.md",
+        "zahlung/faelligkeit-zahlungsarten-vorauszahlung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/stromgvv/__18.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "abrechnung/schaetzung-und-rechnungskorrektur.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/stromgvv/__19.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "zahlung/versorgungsunterbrechung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/stromgvv/__2.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "umzug/umzug-rechtlicher-rahmen.md",
+        "vertrag/grundversorgung-und-ersatzversorgung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/stromgvv/__20.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "vertrag/grundversorgung-und-ersatzversorgung.md",
+        "vertrag/laufzeit-und-kuendigung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/stromgvv/__21.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "zahlung/versorgungsunterbrechung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/stromgvv/__5.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "vertrag/preisaenderungen.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/stromgvv/__8.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "messung/ablesung-zutritt-pruefung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/stromgvv/__9.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "messung/ablesung-zutritt-pruefung.md"
+      ]
+    },
+    {
+      "url": "https://www.gesetze-im-internet.de/ustg_1980/__12.html",
+      "publisher": "gesetze-im-internet.de",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "usedBy": [
+        "photovoltaik/steuern-photovoltaik.md",
+        "tarife/preisbestandteile-strom.md"
+      ]
+    },
+    {
+      "url": "https://www.verbraucherzentrale.de/wissen/energie/erneuerbare-energien/balkonkraftwerk-solarstrom-vom-balkon-direkt-in-die-steckdose-44715",
+      "publisher": "Verbraucherzentrale",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "pageDate": "2026-07-24",
+      "usedBy": [
+        "photovoltaik/steckersolargeraete.md"
+      ]
+    },
+    {
+      "url": "https://www.verbraucherzentrale.de/wissen/energie/erneuerbare-energien/marktstammdatenregister-das-muessen-sie-bei-solaranlage-und-co-wissen-33124",
+      "publisher": "Verbraucherzentrale",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "pageDate": "2026-11-10",
+      "usedBy": [
+        "photovoltaik/dachanlagen-netzanschluss-register.md"
+      ]
+    },
+    {
+      "url": "https://www.verbraucherzentrale.de/wissen/energie/erneuerbare-energien/photovoltaik-was-bei-der-planung-einer-solaranlage-wichtig-ist-5574",
+      "publisher": "Verbraucherzentrale",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "pageDate": "2026-08-26",
+      "usedBy": [
+        "photovoltaik/einspeiseverguetung-2026.md"
+      ]
+    },
+    {
+      "url": "https://www.verbraucherzentrale.de/wissen/energie/preise-tarife-anbieterwechsel/energieanbieter-fordert-hoehere-abschlaege-das-ist-zu-tun-66677",
+      "publisher": "Verbraucherzentrale",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "pageDate": "2025-02-24",
+      "usedBy": [
+        "abrechnung/abschlagszahlungen-rechtsrahmen.md"
+      ]
+    },
+    {
+      "url": "https://www.verbraucherzentrale.de/wissen/energie/probleme-mit-vertraegen-und-rechnungen/preiserhoehungen-bei-strom-und-gas-was-ist-erlaubt-13201",
+      "publisher": "Verbraucherzentrale",
+      "verifiedOn": "2026-12-03",
+      "httpStatus": 200,
+      "pageDate": "2025-11-19",
+      "usedBy": [
+        "vertrag/preisaenderungen.md"
+      ]
+    }
+  ]
+}

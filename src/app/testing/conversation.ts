@@ -13,6 +13,7 @@ import type { LlmCallContext } from "../../llm/reliability";
 import type { RouteDecision, Router } from "../../llm/router";
 import type { WorkflowContext, WorkflowInterpreter } from "../../llm/workflowInterpreter";
 import type { LogFields } from "../../observability/logger";
+import type { DocumentAnswerer } from "../../rag/runtime";
 import { createInMemoryAbschlagService, type AbschlagService } from "../abschlagService";
 import { createInMemoryCallbackService, type CallbackService } from "../callbackService";
 import { handleChatMessage, type ChatTurn } from "../chat";
@@ -72,6 +73,8 @@ export type ConversationOptions = {
   readonly interpret?: WorkflowInterpreter;
   /** The general conversation generator; by default none is configured. */
   readonly converse?: ConversationGenerator;
+  /** Document answering; by default RAG is off. */
+  readonly documents?: DocumentAnswerer;
   /** Replaces the Abschlag service (default: a recording spy over the in-memory service). */
   readonly abschlag?: AbschlagService;
   /** Replaces the callback service (default: the in-memory service, listed in `callbacks`). */
@@ -101,6 +104,7 @@ export function createConversation(options: ConversationOptions = {}) {
     },
     abschlag,
     callback,
+    ...(options.documents === undefined ? {} : { documents: options.documents }),
     workflows: createWorkflowRegistry({ abschlag, callback }),
     newOperationId: options.newOperationId ?? (() => `op-${++operations}`),
     log: { info: record, error: record },

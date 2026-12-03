@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { getFaqAnswer } from "../data/faq";
 import type { SelectedContext } from "../conversation/history";
 import { IDLE, type ConversationState } from "../conversation/state";
 import type { ConversationGenerator } from "../llm/conversation";
@@ -7,6 +6,7 @@ import type { Router } from "../llm/router";
 import type { WorkflowInterpreter } from "../llm/workflowInterpreter";
 import { createTurnContext, type LlmCallContext } from "../llm/reliability";
 import { elapsedMs, noopLogger, type EventLogger } from "../observability/logger";
+import type { DocumentAnswerer } from "../rag/runtime";
 import { handlerFor, handlerForIntent, type WorkflowRegistry } from "../workflow/registry";
 import type { ChatTurn, WorkflowRuntime } from "../workflow/types";
 import { createWorkflowRegistry, type WorkflowServices } from "./workflows";
@@ -17,6 +17,7 @@ import {
 } from "./smallTalk";
 import { hasTransactionalSignal } from "./conversationGuard";
 import { answerGeneral } from "./generalConversation";
+import { createKnowledgeService } from "./knowledgeService";
 import { WORKFLOW_MESSAGES } from "./workflowMessages";
 
 export type { AccountStatus, ChatResponse } from "../contract/chatApi";
@@ -39,6 +40,8 @@ export type ChatDependencies = WorkflowServices & {
   readonly interpret?: WorkflowInterpreter;
   /** Optional general conversation generator; without it general questions get the fixed fallback. */
   readonly converse?: ConversationGenerator;
+  /** Document answering (RAG); without it document questions get the fixed fallback. */
+  readonly documents?: DocumentAnswerer;
   /** The turn's logger and shared deadline; created here when the caller does not need it (see createTurnContext). */
   readonly llm?: LlmCallContext;
   /** Generates the operationId for a new workflow; injectable for tests. */
@@ -54,9 +57,9 @@ export type ChatDependencies = WorkflowServices & {
  * - Active workflow: handled from state; the entry router is NOT called.
  *   Messages the parser cannot resolve may be interpreted in context
  *   (recent `history` + safe workflow summary), e.g. a FAQ question.
- * - Otherwise: the LLM router proposes FAQ / CHANGE_ABSCHLAG / GENERAL /
- *   UNSUPPORTED / UNCLEAR, and code decides what to reply. FAQ replies are
- *   always the approved text. GENERAL goes to the general conversation
+ * - Otherwise: the LLM router proposes FAQ / DOCUMENT_QUESTION / a workflow /
+ *   GENERAL / UNSUPPORTED / UNCLEAR, and code decides what to reply. FAQ replies
+ *   are always the approved text; document answers carry citations. GENERAL goes to the general conversation
  *   generator (no workflow, no customer data); ambiguous mixes are clarified.
  *
  * `state` is the authoritative workflow state; `context` is the redacted,
@@ -78,9 +81,11 @@ export async function handleChatMessage(
   const workflows = deps.workflows ?? createWorkflowRegistry(deps);
   // One logger and one time budget for every LLM call of this turn (router, then interpreter).
   const llm = deps.llm ?? createTurnContext(log);
+  const knowledge = createKnowledgeService({ documents: deps.documents });
   const runtime: WorkflowRuntime = {
     log,
     llm,
+    knowledge,
     chatContext: context.generator,
     chatSummary: context.summary,
     ...(interpret ? { interpret } : {}),
@@ -120,10 +125,17 @@ export async function handleChatMessage(
 
   switch (decision.intent) {
     case "FAQ":
+      return { response: knowledge.faq(decision.faqId), state: IDLE };
+    case "DOCUMENT_QUESTION": {
+      // As for GENERAL below: a question carrying a change request or credentials is clarified, not answered.
+      if (knowledge.answersDocuments && hasTransactionalSignal(message)) {
+        return { response: { type: "clarification", reply: WORKFLOW_MESSAGES.mixedIntentIdle }, state: IDLE };
+      }
       return {
-        response: { type: "faq", reply: getFaqAnswer(decision.faqId), faqId: decision.faqId },
+        response: await knowledge.document(message, { log, llm, declineReply: FAQ_FALLBACK_MESSAGE }),
         state: IDLE,
       };
+    }
     case "GENERAL": {
       // A general question that also carries a change request or credentials is ambiguous: clarified, not answered.
       if (hasTransactionalSignal(message)) {

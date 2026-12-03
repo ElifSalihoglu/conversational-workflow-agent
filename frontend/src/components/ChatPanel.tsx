@@ -41,7 +41,13 @@ export function ChatPanel({ items, subtitle, busy, onSend }: ChatPanelProps) {
       <div className="chat-panel__log" role="log" aria-live="polite" ref={logRef}>
         {items.map((item) =>
           item.kind === 'message' ? (
-            <ChatMessage key={item.id} role={item.role} text={item.text} tone={item.tone} />
+            <ChatMessage
+              key={item.id}
+              role={item.role}
+              text={item.text}
+              citations={item.citations}
+              tone={item.tone}
+            />
           ) : (
             <ResultCard
               key={item.id}

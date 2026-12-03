@@ -6,7 +6,7 @@ import { FAQ_IDS, type FaqId } from "../domain/faq";
 import { getOpenAIClient, requestStructuredOutput, responseFailureCategory } from "./openai";
 import type { LlmCallContext, LlmErrorCategory } from "./reliability";
 
-export const INTENTS = ["FAQ", "CHANGE_ABSCHLAG", "SCHEDULE_CALLBACK", "GENERAL", "UNSUPPORTED", "UNCLEAR"] as const;
+export const INTENTS = ["FAQ", "DOCUMENT_QUESTION", "CHANGE_ABSCHLAG", "SCHEDULE_CALLBACK", "GENERAL", "UNSUPPORTED", "UNCLEAR"] as const;
 
 /**
  * Validated routing decision. The LLM proposes it; the application decides
@@ -15,6 +15,8 @@ export const INTENTS = ["FAQ", "CHANGE_ABSCHLAG", "SCHEDULE_CALLBACK", "GENERAL"
  */
 export type RouteDecision =
   | { readonly intent: "FAQ"; readonly faqId: FaqId }
+  /** An informational question about the provider that no approved FAQ answers; answered from documents, if enabled. */
+  | { readonly intent: "DOCUMENT_QUESTION" }
   | { readonly intent: "CHANGE_ABSCHLAG"; readonly requestedAmount: number | null }
   | { readonly intent: "SCHEDULE_CALLBACK" }
   /** Casual conversation or general educational knowledge; answered by the general conversation component. */
@@ -66,20 +68,24 @@ const INSTRUCTIONS = [
   "Select a FAQ only if its approved answer directly answers the question. Topic similarity alone is not sufficient.",
   "Questions asking for a specific current or future amount, an individual calculation, or a prediction are not FAQ.",
   "",
+  "Intent DOCUMENT_QUESTION: an informational question about this provider's services, processes or rules",
+  "(for example moving house, meter reading, billing, payment, service hours, outages) that no approved FAQ answer directly answers.",
+  "Not for the customer's own data (their balance, bill or consumption figures) and not for requests to do something.",
+  "",
   "Intent CHANGE_ABSCHLAG: the customer wants to change (set, raise, lower) their monthly Abschlag.",
   "Questions about changing (e.g. how often, from when) are FAQ, not CHANGE_ABSCHLAG.",
   "",
   "Intent SCHEDULE_CALLBACK: the customer wants the provider to call them back (e.g. 'Bitte rufen Sie mich zurück', 'Ich möchte einen Rückruf zum Tarif').",
-  "Questions about callbacks (e.g. how they work, opening hours) are FAQ or UNSUPPORTED, not SCHEDULE_CALLBACK.",
+  "Questions about callbacks (e.g. how they work, opening hours) are FAQ, DOCUMENT_QUESTION or UNSUPPORTED, not SCHEDULE_CALLBACK.",
   "",
   "Intent GENERAL: casual conversation, or a general educational knowledge question (science, technology, energy topics in general, everyday topics)",
   "that needs no facts about this provider or about the customer's own account. Prefer FAQ when an approved answer applies.",
   "A question about how this provider handles something, or about the customer's own contract, bill, tariff or Abschlag, is never GENERAL.",
   "",
-  "Intent UNCLEAR: the message is too vague to route, or it combines a general question with a request to change the Abschlag or to schedule a callback, or with customer values.",
+  "Intent UNCLEAR: the message is too vague to route, or it combines a general or document question with a request to change the Abschlag or to schedule a callback, or with customer values.",
   "Do not pick one of the two parts in that case.",
   "",
-  "Intent UNSUPPORTED: everything else, including other actions (bank details, contract, address) and questions about this provider or the customer's account outside the FAQ.",
+  "Intent UNSUPPORTED: everything else, including other actions (bank details, contract, address) and questions about the customer's own account data.",
   "",
   "Fields:",
   "- faqId: the FAQ id for intent FAQ, otherwise null.",
@@ -103,6 +109,8 @@ export function toRouteDecision(output: RouterOutput): RouteDecision {
       return output.faqId === null
         ? { intent: "UNSUPPORTED" }
         : { intent: "FAQ", faqId: output.faqId };
+    case "DOCUMENT_QUESTION":
+      return { intent: "DOCUMENT_QUESTION" };
     case "CHANGE_ABSCHLAG":
       return { intent: "CHANGE_ABSCHLAG", requestedAmount: output.requestedAmount };
     case "SCHEDULE_CALLBACK":

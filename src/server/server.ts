@@ -32,6 +32,7 @@ import { generateGeneralReply, type ConversationGenerator } from "../llm/convers
 import { createTurnContext, isTransient, llmErrorCategory } from "../llm/reliability";
 import { summarizeConversation } from "../llm/summarizer";
 import { routeMessage, type Router } from "../llm/router";
+import type { DocumentAnswerer } from "../rag/runtime";
 import { interpretWorkflowTurn, type WorkflowInterpreter } from "../llm/workflowInterpreter";
 import {
   createRequestLogger,
@@ -127,6 +128,8 @@ export type ChatServerDependencies = {
   readonly summarize?: Summarizer | null;
   readonly store?: ConversationStore;
   readonly newOperationId?: () => string;
+  /** Document answering (RAG). Off unless supplied; main.ts supplies it when RAG is enabled. */
+  readonly documents?: DocumentAnswerer;
 };
 
 type ResolvedDependencies = {
@@ -139,6 +142,7 @@ type ResolvedDependencies = {
   readonly summarize: Summarizer | null;
   readonly store: ConversationStore;
   readonly newOperationId: () => string;
+  readonly documents: DocumentAnswerer | undefined;
 };
 
 /** Non-sensitive workflow fields for logs: type, missing slot names, operationId. */
@@ -173,7 +177,7 @@ async function loadConversation(
 async function handleChat(
   req: IncomingMessage,
   res: ServerResponse,
-  { route, abschlag, callback, workflows, interpret, converse, summarize, store, newOperationId }: ResolvedDependencies,
+  { route, abschlag, callback, workflows, interpret, converse, summarize, store, newOperationId, documents }: ResolvedDependencies,
 ): Promise<void> {
   const requestId = randomUUID();
   let log: EventLogger = createRequestLogger(requestId);
@@ -224,6 +228,7 @@ async function handleChat(
         log,
         ...(interpret === null ? {} : { interpret }),
         ...(converse === null ? {} : { converse }),
+        ...(documents === undefined ? {} : { documents }),
       },
       context,
     );
@@ -307,6 +312,7 @@ export function createChatServer(dependencies: ChatServerDependencies = {}): Ser
           : null,
     store: dependencies.store ?? createInMemoryConversationStore(),
     newOperationId: dependencies.newOperationId ?? randomUUID,
+    documents: dependencies.documents,
   };
   return createServer(async (req, res) => {
     try {

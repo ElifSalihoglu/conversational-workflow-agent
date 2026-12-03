@@ -1,8 +1,8 @@
 import { isResumeCue } from "../app/conversationGuard";
 import { answerGeneral } from "../app/generalConversation";
+import { createKnowledgeService } from "../app/knowledgeService";
 import { WORKFLOW_MESSAGES } from "../app/workflowMessages";
 import type { ConversationMessage } from "../conversation/history";
-import { getFaqAnswer } from "../data/faq";
 import { isDegradable, llmErrorCategory, type LlmCallContext } from "../llm/reliability";
 import type { WorkflowInterpretation, WorkflowInterpreter } from "../llm/workflowInterpreter";
 import { elapsedMs, type EventLogger } from "../observability/logger";
@@ -33,6 +33,8 @@ import { executionCue, isCancelRequest } from "./cues";
 type Definition<W extends AnyWorkflow, Parsed, Services extends object> = WorkflowDefinition<W, Parsed, Services>;
 
 export type { Definition as EngineDefinition };
+
+const FAQ_ONLY = createKnowledgeService();
 
 const active = <W extends AnyWorkflow>(workflow: W): ChatTurn["state"] => ({ status: "active", workflow });
 
@@ -102,7 +104,7 @@ export function remindWorkflow<W extends AnyWorkflow, Parsed, Services extends o
  *
  * Simple values are handled by the deterministic parser alone. Only a message
  * the parser cannot resolve on its own is interpreted in context. The
- * interpretation is a proposal: FAQ answers come from the catalog, values are
+ * interpretation is a proposal: answers come from the knowledge service, values are
  * verified and validated by the workflow, and the workflow state is only
  * changed by the definition.
  */
@@ -113,7 +115,7 @@ export async function continueWorkflow<W extends AnyWorkflow, Parsed, Services e
   deps: WorkflowDeps<Services>,
   history: readonly ConversationMessage[] = [],
 ): Promise<ChatTurn> {
-  const { log } = deps;
+  const { log, knowledge = FAQ_ONLY } = deps;
   if (isCancelRequest(message)) {
     return cancel(definition, current, "phrase", log);
   }
@@ -143,31 +145,48 @@ export async function continueWorkflow<W extends AnyWorkflow, Parsed, Services e
     const proposed = outcome.interpretation;
     interpretationUnavailable = outcome.unavailable;
     const interpretation: WorkflowInterpretation =
-      valuesOnly && proposed.kind !== "SLOT_VALUES" ? { kind: "UNCLEAR" } : proposed;
+      valuesOnly && proposed.kind !== "SLOT_VALUES"
+        ? { kind: "UNCLEAR" }
+        : // Without document answering a document question is simply an unsupported one.
+          proposed.kind === "DOCUMENT_QUESTION" && !knowledge.answersDocuments
+          ? { kind: "UNSUPPORTED" }
+          : proposed;
     // Labelled values in the message are never dropped for a question or a remark.
     const hasLabelledValues = reason === "ambiguous" && definition.hasCandidates(parsed);
     const resume = () => definition.pending(workflow, "", "resume").reply;
+    // Explicit values (labelled, not merely guessed from the awaited slot) next to a question that is answered
+    // by a model: ambiguous. Nothing is applied and nothing is answered; the customer is asked to separate them.
+    const mixedIntent = () =>
+      interruption(definition, workflow, "mixed_intent", log, {
+        type: "clarification",
+        reply: `${definition.replies.mixedIntent}\n\n${resume()}`,
+      });
     switch (interpretation.kind) {
       case "CANCEL":
         return cancel(definition, workflow, "interpreted", log);
       case "FAQ":
         if (hasLabelledValues) break;
-        return interruption(definition, workflow, "faq", log, {
-          type: "faq",
-          reply: `${getFaqAnswer(interpretation.faqId)}\n\n${resume()}`,
-          faqId: interpretation.faqId,
-        });
+        return interruption(definition, workflow, "faq", log, knowledge.faq(interpretation.faqId, resume()));
+      case "DOCUMENT_QUESTION":
+        // Like a general question: nothing in it is collected, and the workflow is returned unchanged.
+        if (definition.hasExplicitValues(parsed)) return mixedIntent();
+        return interruption(
+          definition,
+          workflow,
+          "document",
+          log,
+          await knowledge.document(message, {
+            log,
+            llm: deps.llm,
+            secrets: definition.secrets(workflow),
+            declineReply: WORKFLOW_MESSAGES.notInFaq,
+            resume: resume(),
+          }),
+        );
       case "GENERAL": {
         // Explicit workflow values (labelled, not merely guessed from the awaited slot) next to a general
         // question: ambiguous. Nothing is applied and nothing is answered; the customer is asked to separate them.
-        if (definition.hasExplicitValues(parsed)) {
-          return interruption(definition, workflow, "mixed_intent", log, {
-            type: "clarification",
-            reply: `${definition.replies.mixedIntent}
-
-${resume()}`,
-          });
-        }
+        if (definition.hasExplicitValues(parsed)) return mixedIntent();
         // Numbers in a general message are not workflow values; the workflow is returned unchanged.
         const general = await answerGeneral(message, {
           converse: deps.converse,
@@ -306,7 +325,7 @@ function cancel<W extends AnyWorkflow, Parsed, Services extends object>(
 function interruption<W extends AnyWorkflow, Parsed, Services extends object>(
   definition: Definition<W, Parsed, Services>,
   workflow: W,
-  kind: "faq" | "unsupported" | "general" | "mixed_intent",
+  kind: "faq" | "document" | "unsupported" | "general" | "mixed_intent",
   log: EventLogger,
   response: ChatTurn["response"],
 ): ChatTurn {

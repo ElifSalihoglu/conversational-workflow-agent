@@ -19,7 +19,7 @@ import type { LlmCallContext, LlmErrorCategory } from "./reliability";
  */
 export type WorkflowContext = InterpreterContext;
 
-export const INTERPRETATION_KINDS = ["SLOT_VALUES", "FAQ", "CANCEL", "GENERAL", "UNSUPPORTED", "UNCLEAR"] as const;
+export const INTERPRETATION_KINDS = ["SLOT_VALUES", "FAQ", "DOCUMENT_QUESTION", "CANCEL", "GENERAL", "UNSUPPORTED", "UNCLEAR"] as const;
 
 /**
  * A proposal of what the message means. Values are untrusted candidates:
@@ -30,6 +30,8 @@ export type WorkflowInterpretation =
   /** Slot values stated in the message, by the workflow's own slot names. */
   | { readonly kind: "SLOT_VALUES"; readonly values: CandidateValues }
   | { readonly kind: "FAQ"; readonly faqId: FaqId }
+  /** An informational question about the provider that no approved FAQ answers. */
+  | { readonly kind: "DOCUMENT_QUESTION" }
   | { readonly kind: "CANCEL" }
   /** Casual conversation or a general knowledge question with no link to the workflow. */
   | { readonly kind: "GENERAL" }
@@ -104,10 +106,12 @@ export function buildInstructions(spec: InterpreterSpec): string {
     ...spec.slotValues,
     "- FAQ: the message asks a question that one of these approved answers directly answers:",
     ...FAQ_IDS.map((id) => `  - ${id}: ${FAQ[id].question} Approved answer: ${FAQ[id].answer}`),
+    "- DOCUMENT_QUESTION: an informational question about this provider's services, processes or rules that no approved answer",
+    "  directly answers. Not about the customer's own data, and not a request to do something. Numbers in it are not workflow values.",
     `- CANCEL: ${spec.cancel}`,
     "- GENERAL: casual conversation or a general educational knowledge question (not about this provider or the customer's account).",
     "  Numbers inside such a message (prices, quantities, years) are not workflow values: never return them as SLOT_VALUES.",
-    "- UNSUPPORTED: any other question or request, including questions about this provider or the customer's account outside the FAQ.",
+    "- UNSUPPORTED: any other question or request, including questions about the customer's own account data.",
     "- UNCLEAR: none of the above.",
     "",
     "Fields:",
@@ -142,6 +146,7 @@ export function toWorkflowInterpretation(output: InterpreterOutput, spec: Interp
     }
     case "FAQ":
       return output.faqId === null ? { kind: "UNSUPPORTED" } : { kind: "FAQ", faqId: output.faqId };
+    case "DOCUMENT_QUESTION":
     case "CANCEL":
     case "GENERAL":
     case "UNSUPPORTED":
