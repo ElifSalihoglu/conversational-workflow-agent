@@ -6,6 +6,7 @@ import type { ConversationGenerator } from "../llm/conversation";
 import type { LlmCallContext } from "../llm/reliability";
 import type { RouteDecision } from "../llm/router";
 import type { WorkflowInterpreter } from "../llm/workflowInterpreter";
+import type { AuthThrottle } from "./credentials";
 import type { EventLogger, LogFields } from "../observability/logger";
 
 /*
@@ -107,6 +108,8 @@ export type WorkflowRuntime = {
   readonly llm?: LlmCallContext;
   /** General conversation generator; without it a general question gets the fixed fallback. */
   readonly converse?: ConversationGenerator;
+  /** Limits failed authentications beyond this workflow; without it only the per-workflow lock applies. */
+  readonly authThrottle?: AuthThrottle;
   /** Approved FAQs and document answers; without it only FAQs are answered. */
   readonly knowledge?: KnowledgeService;
   /** The generator's own short context (general turns only, redacted). */
@@ -243,6 +246,12 @@ export interface WorkflowDefinition<
     deps: WorkflowDeps<Services>,
     isStart: boolean,
   ): Promise<ChatTurn>;
+  /**
+   * The turn to answer with if this instance's operation has already been applied
+   * although the workflow is still active (saving the conversation failed after
+   * it), otherwise null. Needed by every workflow with a side effect.
+   */
+  recover?(workflow: W, deps: WorkflowDeps<Services>): Promise<ChatTurn | null>;
   /** What is still needed: the next slot as a question or reminder, or the on-hold notice. */
   pending(workflow: W, prefix: string, style: "ask" | "resume"): ChatResponse;
   contextFor(workflow: W, history: readonly ConversationMessage[]): InterpreterContext<W["type"]>;

@@ -184,6 +184,19 @@ export const abschlagWorkflow: WorkflowDefinition<
     // A new workflow always starts unverified, unless this very turn authenticated.
     return isStart ? { ...result, account: result.account ?? UNVERIFIED } : result;
   },
+  async recover({ operationId }, { abschlag, log }) {
+    const done = await abschlag.findOperation(operationId);
+    if (done === null) return null;
+    log.info("workflow.recovered", { outcome: done.kind, operationId });
+    const reply = (text: string) => `${WORKFLOW_MESSAGES.alreadyExecuted} ${text}`;
+    return {
+      response:
+        done.kind === "change_scheduled"
+          ? { type: "abschlag_changed", reply: reply(WORKFLOW_MESSAGES.changed(done.newAmount)), newAmount: done.newAmount }
+          : { type: "employee_callback", reply: reply(WORKFLOW_MESSAGES.employeeCallback) },
+      state: IDLE,
+    };
+  },
   pending: pendingResponse,
   contextFor: toWorkflowContext,
   secrets: knownCredentialValues,
@@ -367,7 +380,7 @@ async function processMessage(
 
   // Authenticate as soon as both credentials are present; they are cleared either way.
   if (!unresolved) {
-    const step = authenticateStep(workflow, workflow.operationId, log);
+    const step = authenticateStep(workflow, workflow.operationId, log, deps.authThrottle);
     switch (step.kind) {
       case "skipped":
         break;

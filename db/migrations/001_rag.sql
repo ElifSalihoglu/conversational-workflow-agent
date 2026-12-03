@@ -1,7 +1,7 @@
--- Initial RAG schema. Runs once on an empty data volume.
+-- RAG chunk store. Idempotent: volumes created before the migration runner already have it.
 CREATE EXTENSION IF NOT EXISTS vector;
 
-CREATE TABLE rag_chunks (
+CREATE TABLE IF NOT EXISTS rag_chunks (
   id           bigserial PRIMARY KEY,
   source_id    text NOT NULL,
   source_type  text NOT NULL CHECK (source_type IN ('markdown', 'json', 'pdf')),
@@ -15,4 +15,4 @@ CREATE TABLE rag_chunks (
   UNIQUE (source_id, chunk_index)
 );
 
-CREATE INDEX rag_chunks_tsv_idx ON rag_chunks USING gin (tsv);
+CREATE INDEX IF NOT EXISTS rag_chunks_tsv_idx ON rag_chunks USING gin (tsv);

@@ -198,6 +198,13 @@ export type AuthenticationStep =
   /** Too many failed attempts: the workflow must end without any side effect. */
   | { readonly kind: "locked" };
 
+/** Limit on failed authentications across workflows and conversations, supplied by the caller. */
+export type AuthThrottle = {
+  /** Throws if no further attempt is allowed now. */
+  assertAllowed(): void;
+  recordFailure(): void;
+};
+
 /**
  * Authenticates as soon as both credentials are present. The collected values
  * are cleared whatever the outcome. Reply texts, the account status and what
@@ -207,10 +214,13 @@ export function authenticateStep(
   { credentials, failedAuthAttempts }: { readonly credentials: CredentialState; readonly failedAuthAttempts: number },
   operationId: string,
   log: EventLogger,
+  throttle?: AuthThrottle,
 ): AuthenticationStep {
   if (credentials.status !== "collecting" || credentials.kundennummer === null || credentials.plz === null) {
     return { kind: "skipped" };
   }
+  // Check, comparison and count happen without an await in between, so parallel turns cannot slip past.
+  throttle?.assertAllowed();
   const customer = authenticateCustomer(credentials.kundennummer, credentials.plz);
   log.info("authentication.result", { success: customer !== null, operationId });
   if (customer !== null) {
@@ -220,6 +230,7 @@ export function authenticateStep(
       customer,
     };
   }
+  throttle?.recordFailure();
   const attempts = failedAuthAttempts + 1;
   if (attempts >= MAX_AUTH_ATTEMPTS) {
     log.info("workflow.completed", { outcome: "authentication_locked", operationId });

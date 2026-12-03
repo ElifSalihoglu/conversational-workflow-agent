@@ -34,6 +34,8 @@ export const WORKFLOW_MESSAGES = {
     `Ihr Abschlag wurde auf ${euro.format(amount)} geändert. Der neue Abschlag gilt ab dem nächsten Monat.`,
   noChange: (amount: number) =>
     `Ihr Abschlag beträgt bereits ${euro.format(amount)}. Es ist keine Änderung erforderlich.`,
+  /** The operation had been applied before this message; the message itself is not acted on. */
+  alreadyExecuted: "Diese Anfrage wurde bereits ausgeführt. Ihre letzte Nachricht habe ich dazu nicht mehr verarbeitet.",
   employeeCallback:
     "Der gewünschte Betrag weicht um mehr als 30 % von Ihrem aktuellen Abschlag ab. Diese Änderung kann ich nicht automatisch vornehmen – ein Mitarbeiter wird sich bei Ihnen melden.",
   cancelled: "Die Änderung wurde abgebrochen. Wie kann ich Ihnen sonst helfen?",

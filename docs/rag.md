@@ -55,7 +55,7 @@ To add or change a document: edit the file, add or update its manifest entry (ke
 | `DATABASE_URL` | – | `postgres://` URL; required when enabled and for ingestion |
 | `RAG_TOP_K` | `5` | 1 – 20; read only when enabled |
 | `RAG_DB_PASSWORD`, `RAG_DB_PORT` | – , `5432` | Used by `docker-compose.yml` (PostgreSQL 17 + pgvector, published on `127.0.0.1` only) |
-| `RAG_TEST_DATABASE_URL` | – | Database for `npm run test:rag` |
+| `RAG_TEST_DATABASE_URL` | – | Database for `npm run test:rag` and `npm run test:db` |
 
 Embedding calls use the `OPENAI_*` timeout and retry settings; generation also uses `OPENAI_MODEL`. The embedding model is fixed, because the column is `vector(1536)`.
 
@@ -64,7 +64,7 @@ Embedding calls use the `OPENAI_*` timeout and retry settings; generation also u
 Set `RAG_DB_PASSWORD` and `DATABASE_URL` in `.env` (see `.env.example`), then:
 
 ```bash
-docker compose up -d --wait               # schema db/init/001_rag.sql, created on an empty volume only
+docker compose up -d --wait               # the schema comes from db/migrations/, applied by ingestion or the server
 npm run rag:ingest -- --dry-run           # calls no API, writes nothing
 npm run rag:ingest                        # paid: embeds new or changed text
 npm run rag:ingest -- --dry-run --prune   # also lists rows that would be removed
@@ -100,6 +100,6 @@ None of the following has been done. All three need paid API calls.
 - The invented company values are demonstration data and have not been approved as business rules.
 - German only. Vector search is exact (sequential), without an ANN index, which suits only a small corpus.
 - Token counts are estimates. The five largest evidence entries come close to the 3 000-token budget; a chunk that does not fit is left out.
-- No schema migrations: `db/init/` runs only when the database volume is empty.
+- A dry run applies no migrations, so with `DATABASE_URL` it needs a database that has been migrated.
 - Rows stored without a classification are not presented as law, but get no notice. Ingestion from the shipped manifest creates none.
 - The citation display in the frontend has not been checked visually.

@@ -9,7 +9,7 @@ See also: [workflow](workflow.md), [knowledge and RAG](rag.md), [security](secur
 ```mermaid
 flowchart TD
     UI["React frontend<br/>(frontend/)"] -->|"POST /api/chat<br/>{ message, conversationId }"| API["HTTP API<br/>src/server"]
-    API <-->|"state + memory<br/>per conversationId"| Store[("Conversation store<br/>in memory")]
+    API <-->|"state + memory<br/>per conversationId"| Store[("Conversation store<br/>memory or PostgreSQL")]
     API --> Orch["Orchestrator<br/>src/app/chat.ts"]
 
     Orch -->|"exact small talk"| Fixed["Fixed reply"]
@@ -54,10 +54,11 @@ Each arrow means "imports from".
 | `src/workflow/credentials.ts` | Shared, optional-per-workflow authentication: credential collection from interpreter proposals, merging, reclassification, the authentication step and the lockout. Takes the credential state, never a workflow; reply texts stay with the workflow | customer data |
 | `src/workflow/engine.ts`, `src/workflow/cues.ts` | The conversation protocol every workflow shares (start, cancel, hold, resume, interruptions, interpreter degradation) and the deterministic cancel and execution cues. No concrete workflow is named | `types.ts`, shared reply texts, `llm/` types |
 | `src/workflow/registry.ts`, `src/app/workflows.ts` | One handler per workflow type (definition bound to the engine and its services). The orchestrator and server dispatch through it, and a routed intent without a handler gets the fixed fallback. `app/workflows.ts` is the only place that names the concrete workflows | `engine.ts`, workflow definitions |
-| `src/app/callbackWorkflow.ts`, `callbackService.ts`, `callbackInterpreter.ts`, `callbackMessages.ts`, `src/domain/callback.ts` | The `SCHEDULE_CALLBACK` workflow: topic (Abschlag, Rechnung, Tarif) and time window (vormittags, nachmittags) as enum slots, shared authentication, one idempotent in-memory callback per `operationId`. Model-proposed topic and window values count only if the message names them | `workflow/` layer, `slots.ts` (credential parsing) |
+| `src/app/callbackWorkflow.ts`, `callbackService.ts`, `callbackInterpreter.ts`, `callbackMessages.ts`, `src/domain/callback.ts` | The `SCHEDULE_CALLBACK` workflow: topic (Abschlag, Rechnung, Tarif) and time window (vormittags, nachmittags) as enum slots, shared authentication, one idempotent callback per `operationId`. Model-proposed topic and window values count only if the message names them | `workflow/` layer, `slots.ts` (credential parsing) |
 | `src/app/abschlagWorkflow.ts`, `abschlagInterpreter.ts` | The Abschlag `WorkflowDefinition`: parsing, slot merging, authentication, the business operation and the replies, plus the legacy entry points `startChangeAbschlag`, `continueChangeAbschlag` and `remindChangeAbschlag`. `abschlagInterpreter.ts` is its interpreter spec | `workflow/`, `slotCollection.ts`, `abschlagChange.ts` |
 | `src/app/abschlagChange.ts` | The business operation: authentication check, authoritative current amount, ±30 % rule, one side effect. No LLM, no conversation, no reply text | `data`, `domain`, `AbschlagService` |
-| `src/app/abschlagService.ts` | Side-effect boundary with idempotency per `operationId` (in memory) | nothing |
+| `src/app/abschlagService.ts` | Side-effect boundary with idempotency per `operationId`: the interface and its in-memory implementation | nothing |
+| `src/db/` | [Persistence](#persistence): migration runner, PostgreSQL conversation store and workflow services | `pg`, the service and store interfaces |
 | `src/llm/reliability.ts` | `OPENAI_*` timeout and retry settings, failure classification, the bounded retry loop with its deadline, and the per-turn LLM context | `openai` (error classes), logger type |
 | `src/llm/openai.ts` | OpenAI client (SDK retries off), `OPENAI_MODEL`, and the structured-output request both LLM components make, run under `reliability.ts` | `openai`, `zod`, `reliability.ts` |
 | `src/llm/router.ts`, `src/llm/workflowInterpreter.ts`, `src/llm/conversation.ts`, `src/llm/summarizer.ts` | Prompt, schema and normalisation of one LLM component each, with their own error class. `conversation.ts` is the general conversation generator, `summarizer.ts` the rolling-summary component | `llm/openai.ts`, FAQ catalog (router and interpreter only) |
@@ -145,6 +146,10 @@ All LLM calls go through `src/llm/reliability.ts`. The SDK's own retries are swi
 
 ## Conversation state and context
 
+**Limits.** The server also limits requests and failed authentications per client address and the number of turns running at once, answering 429 ([abuse limits](security.md#abuse-limits)).
+
+**One turn per conversation.** The server takes an in-process lock on the `conversationId` before reading its record and releases it after the turn is saved or has failed. A request arriving in between is not queued: it gets HTTP 409 with `code: "conversation_busy"` and reads, changes and executes nothing. This includes a cancellation, which has to be sent again. Different conversations proceed independently.
+
 The server issues the `conversationId`. Unknown or malformed IDs start a new conversation, and client-chosen IDs are never adopted. A conversation record (`src/conversation/store.ts`) holds five separate parts:
 
 | Part | Content | Written by | Read by |
@@ -157,7 +162,7 @@ The server issues the `conversationId`. Unknown or malformed IDs start a new con
 
 > Conversation context helps determine what the user means; workflow state determines what the system believes and may execute.
 
-**Write.** After a successful turn, `server.ts` saves the new state, appends the exchange to the *stored* `history` and general memory (`appendGeneralMemory`, `src/conversation/summarization.ts`), and redacts everything kept again with the credentials of the previous **and** the resulting workflow state. Nothing is saved when a turn fails, so a retried request behaves like the first attempt. Writes always build on the stored record, never on a selected view, so a context limit or budget can never truncate stored memory.
+**Write.** After a successful turn, `server.ts` saves the new state, appends the exchange to the *stored* `history` and general memory (`appendGeneralMemory`, `src/conversation/summarization.ts`), and redacts everything kept again with the credentials of the previous **and** the resulting workflow state. Nothing is saved when a turn fails, so a retried request behaves like the first attempt; an operation applied before the failure is [recovered](#persistence), not repeated. Writes always build on the stored record, never on a selected view, so a context limit or budget can never truncate stored memory.
 
 **Select.** `selectContext` (`src/conversation/history.ts`) is the one place that decides what each component sees. It redacts on read with the credentials known before the turn, cuts to the message limit, then to a token budget estimated as `ceil(chars / 3)` after redaction. It is pure: stored memory is never changed.
 
@@ -180,7 +185,34 @@ The server issues the `conversationId`. Unknown or malformed IDs start a new con
 - **Failure.** Any error, rejected output or skip leaves `summary` and `pendingSummary` unchanged. Pending messages are capped at 6, dropping the oldest complete exchange on overflow, and the next eligible general turn tries again. A summarizer failure never fails the turn (even a configuration or quota error; it is logged). The `conversation.summary` event records outcome, failure category and counts only.
 - **Default.** The real summarizer is wired only together with the real generator; a custom generator (every test double) gets none unless one is passed.
 
-**After a workflow ends**, state returns to idle and the bounded memory stays. Memory is in process only and ends with the process: there is no long-term memory.
+**After a workflow ends**, state returns to idle and the bounded memory stays. Memory belongs to the conversation and ends when it [expires](#sessions-and-lifecycle) (without a database, also with the process): there is no long-term memory.
+
+## Persistence
+
+With `DATABASE_URL` set (whether or not RAG is enabled) the server keeps conversations and operations in PostgreSQL; without it, in memory, which the unit tests use. A configured database that cannot be reached stops the start. The `storage.config` event says which is active.
+
+**Migrations** (`src/db/migrate.ts`): the files in `db/migrations/` are applied once each, in name order, in one transaction under an advisory lock, and recorded in `schema_migrations`. The server runs them at start, ingestion before writing. An applied file is never edited; there are no down migrations.
+
+| Table | Content |
+|---|---|
+| `conversations` | `state`, `history`, `chat_context`, `pending_summary` (JSON), `summary`, timestamps |
+| `operations` | `operation_id` (key), `kind`, `customer_id`, `request`: the idempotency record |
+| `scheduled_changes` | One pending Abschlag per customer, with the operation that set it |
+| `callbacks` | Employee and scheduled callbacks, one per operation |
+| `rag_chunks` | The [RAG](rag.md) chunk store |
+
+- **Atomic operations.** The operation record and its effect are written in one transaction. A retry with the same id has no second effect; a different request under that id is rejected.
+- **Credentials.** Collected, unauthenticated Kundennummer and PLZ are never written; the process holds them in memory. After a restart the workflow asks for them again. A completed authentication (the customer id, which is the Kundennummer) and the failed-attempt count are restored, so a held workflow can still be released.
+- **Saving fails after an operation.** The conversation is saved after the operation, in a separate write. If that fails, the customer still receives the result. On the next turn of a workflow that is still stored as active, the server looks up its `operationId`; if the operation exists, it reports it, ends the workflow and does not act on that message, so nothing can falsely cancel or change it (`workflow.recovered`, `chat.save_failed`).
+- **Not covered:** if the first turn of a new conversation both starts and executes a workflow and then fails to save, or the process dies before replying, the client may never learn the conversation id. Sending the request again creates a new operation.
+
+## Sessions and lifecycle
+
+- **Idle timeout.** A conversation that has not been saved for 30 minutes (`CONVERSATION_IDLE_TIMEOUT_MS`, the same for both stores) is gone, with its workflow, authentication, collected credentials and memory. Every saved turn starts the time again; rejected and failed turns do not. There is no absolute maximum age.
+- **After expiry** the next message starts a new conversation under a new id, and the response reports `account: { verified: false }`. The same happens for any unknown id.
+- **Cleanup** has no background worker. Expired records are never returned, and are deleted while another conversation is saved, at most once a minute. Without traffic they stay stored until the next save. Applied operations, scheduled changes and callbacks are never deleted.
+- **Health.** `GET /health` answers 200 `{ "status": "ok" }`. With a database it also checks that the schema can be queried (`"database": "ok"`), and answers 503 if that fails or takes more than 3 s. It is not rate-limited and says nothing about OpenAI.
+- **Shutdown** (`src/server/shutdown.ts`). On `SIGINT` or `SIGTERM` the server stops accepting requests, waits for running turns (also those whose client has gone), closes the database pools and exits. After 30 s it gives up and exits with code 1; a second signal exits at once. Windows delivers Ctrl+C as `SIGINT`, but a forced process kill cannot be intercepted.
 
 ## Observability
 
@@ -192,20 +224,22 @@ The backend writes one JSON line per event, correlated by three IDs:
 | `conversationId` | One conversation | Groups the requests of a conversation |
 | `operationId` | One change workflow | Idempotency key; follows a change across turns |
 
-Events include `chat.request`, `chat.response`, `chat.error` (with the LLM failure category), `conversation.route`, `llm.request`, `llm.retry`, `workflow.started`, `workflow.interpretation`, `workflow.interpretation_unavailable`, `workflow.interrupted`, `workflow.resumed`, `conversation.general` (outcome, guard, redaction and context counts, latency; never text), `workflow.slot_collected`, `workflow.slot_rejected`, `workflow.candidate_discarded`, `workflow.amount_updated`, `authentication.result`, `abschlag.validation`, `conversation.route_unregistered` and `workflow.completed` (outcomes include `callback_scheduled`). Document answering adds `rag.config`, `rag.retrieval`, `rag.retrieval_failed`, `rag.generation`, `llm.embedding`, `knowledge.unavailable` and `knowledge.blocked`. Only primitive values can be logged, which keeps whole objects out of the logs by construction. See [security](security.md) for what is never logged.
+Events include `chat.request`, `chat.response`, `chat.conversation_busy`, `chat.rate_limited`, `chat.server_busy`, `chat.auth_throttled`, `chat.error` (with the LLM failure category), `conversation.route`, `llm.request`, `llm.retry`, `workflow.started`, `workflow.interpretation`, `workflow.interpretation_unavailable`, `workflow.interrupted`, `workflow.resumed`, `conversation.general` (outcome, guard, redaction and context counts, latency; never text), `workflow.slot_collected`, `workflow.slot_rejected`, `workflow.candidate_discarded`, `workflow.amount_updated`, `authentication.result`, `abschlag.validation`, `conversation.route_unregistered`, `workflow.recovered`, `chat.save_failed` and `workflow.completed` (outcomes include `callback_scheduled`). Outside requests, and so without a `requestId`: `storage.config`, `storage.unavailable`, `storage.cleanup_failed`, `health.unavailable`, `server.stopping`, `server.stopped` and `server.close_failed`. Document answering adds `rag.config`, `rag.retrieval`, `rag.retrieval_failed`, `rag.generation`, `llm.embedding`, `knowledge.unavailable` and `knowledge.blocked`. Only primitive values can be logged, which keeps whole objects out of the logs by construction. See [security](security.md) for what is never logged.
 
 - **`llm.request`** is logged once per LLM call with the final, semantic outcome: `component`, `model`, `outcome`, `category`, `attempts`, `latencyMs`, `status`, token counts and the OpenAI request ID. A refusal, an incomplete response or unparsable output is logged as an error with its category, not as a success. `llm.retry` is logged for each retried attempt.
 - **Token counts are what the returned response reports.** Failed or timed-out attempts report none, so the numbers are observed usage, not the total billed across attempts.
 
 ## Known limitations
 
-This is a demonstration project, not a production system.
+This is a local demonstration project, not a production system: one Node process on `127.0.0.1`, optionally with the local PostgreSQL container.
 
 - **German only:** reply texts, the parser's patterns and the prompts' examples are German.
-- **In-memory state:** conversations, scheduled changes, registered callbacks and idempotency records are lost on restart, are not shared between instances, and conversations never expire.
-- **No transactions or locking:** concurrent requests for the same conversation or customer are not serialised, and "read pending, decide, apply" is not atomic. The summarizer call runs before the record is saved and can take seconds, which widens this window: two overlapping requests can lose an exchange or roll the summary back.
+- **State:** without `DATABASE_URL`, conversations, operations and idempotency records are lost on restart. With it they are [persisted](#persistence); operations are kept for ever, and only one server instance is supported (locks, limits and partly collected credentials are per process).
+- **Locking is per conversation and per process.** Only the write of an operation with its record is a transaction. Different conversations for the same customer are not serialised, "read pending, decide, apply" is not atomic, and several server instances would not share the lock. The summarizer call runs before the record is saved and can take seconds, during which the conversation stays locked.
+- **Duplicates and retries:** a request that starts and executes a workflow in a new conversation can create a second operation if its response is lost and it is sent again ([persistence](#persistence)). After a restart with only one credential collected, both are gone, so a bare number sent next may be read as the other one.
+- **Frontend:** a 409 or 429 is shown as a general request error, and an expired session is not announced.
 - **Scheduled changes never take effect:** nothing makes a scheduled amount current, and customer data is two static fictional fixtures.
-- **Callbacks are recorded in memory only,** with no CRM or ticketing integration: both the employee callback of the Abschlag workflow and the scheduled callbacks of `SCHEDULE_CALLBACK`. Idempotency lives in the services, so they must be created once and outlive the conversations. The server does this, and `createWorkflowRegistry` requires them.
+- **Callbacks are only recorded,** with no CRM or ticketing integration: both the employee callback of the Abschlag workflow and the scheduled callbacks of `SCHEDULE_CALLBACK`. Idempotency lives in the services, so they must be created once and outlive the conversations. The server does this, and `createWorkflowRegistry` requires them.
 - **Live routing is unverified:** the entry router has a `SCHEDULE_CALLBACK` intent and the interpreter builds a schema per workflow, but only mocked tests ran. Callback routing and the callback interpreter were not evaluated against the real model, and the paid FAQ evals were not re-run after the router prompt changed.
 - **RAG is disabled and unevaluated:** it cannot be enabled without a relevance gate. Live evaluation, relevance calibration and FAQ regression after the prompt changes are deferred to final evaluation ([limitations](rag.md#known-limitations)).
 - **"At most one change per quarter" is not enforced:** the data has no change history, so the rule is not invented. The FAQ only states it.

@@ -65,7 +65,7 @@ Parsing of simple values, validation, authentication, the ±30 % rule (in intege
 
 An informational question that no FAQ covers can be answered from 40 German documents in `knowledge-base/`: PostgreSQL full-text and pgvector search merged by Reciprocal Rank Fusion, then generation that must cite the supplied passages. Every document is classified in `knowledge-sources/manifest.json` as a sourced `industry_fact` or an invented `fictional_policy`, and code appends a notice to answers that rely on company fiction or time-limited statements.
 
-**`RAG_ENABLED` is `false` by default and must stay so:** no relevance gate has been evaluated, and enabling RAG stops the server at start-up. The app needs no database. Setup, ingestion (including `--dry-run` and `--prune`), configuration and limitations: [docs/rag.md](docs/rag.md).
+**`RAG_ENABLED` is `false` by default and must stay so:** no relevance gate has been evaluated, and enabling RAG stops the server at start-up. The app runs without a database ([persistence](docs/architecture.md#persistence) is optional). Setup, ingestion (including `--dry-run` and `--prune`), configuration and limitations: [docs/rag.md](docs/rag.md).
 
 ```bash
 npx tsx src/rag/ingestCli.ts --dry-run   # offline: load and chunk the knowledge base, no database or API
@@ -74,11 +74,11 @@ npx tsx src/rag/ingestCli.ts --dry-run   # offline: load and chunk the knowledge
 ## Testing
 
 ```bash
-npm test    # 609 tests in 35 files, no API key, network or database needed
+npm test    # 622 tests in 39 files, no API key, network or database needed
 ```
 
-- **Verified:** the deterministic tests (latest run: 609 passed, 0 skipped, mocked clients), backend typecheck, frontend lint and build, and `npm audit` for both packages (no findings on 2026-12-03).
-- **PostgreSQL integration tests** (`npm run test:rag`, needs `RAG_TEST_DATABASE_URL`) are separate: 7 of 7 passed on 2026-12-03. Pruning is tested only against the in-memory store.
+- **Verified:** the deterministic tests (latest run: 622 passed, 0 skipped, mocked clients), backend typecheck, frontend lint and build, and `npm audit` for both packages (no findings on 2026-12-03).
+- **PostgreSQL integration tests** (`npm run test:rag`, needs `RAG_TEST_DATABASE_URL`) and for persistence (`npm run test:db`) are separate: 7 of 7 and 5 of 5 passed on 2026-12-03. Pruning is tested only against the in-memory store.
 - **Shared harness:** the workflow tests run conversations through `src/app/testing/conversation.ts`, which fakes only the LLM components.
 - **Not measured:** how well the real model routes questions with the current FAQ catalog, and whether it routes callback requests to `SCHEDULE_CALLBACK`. The paid evals (`npm run eval:faq`, `npm run eval:faq:hard`) exist but have no recorded results, were not re-run after the router prompt changed, and do not cover the callback intent or the per-workflow interpreter schemas. **Live RAG evaluation, relevance calibration and FAQ regression are deferred to final evaluation.** See [docs/evaluation.md](docs/evaluation.md).
 
@@ -95,6 +95,10 @@ cd frontend && npm install
 npm run dev                    # UI on http://localhost:5173, proxies /api to the API
 ```
 
+To keep conversations and operations across restarts, set `RAG_DB_PASSWORD` and `DATABASE_URL` in `.env` and run `docker compose up -d --wait`; the server applies the migrations at start. This is independent of RAG.
+
+`GET http://127.0.0.1:3000/health` reports whether the server (and its database, if configured) is ready; Ctrl+C lets running turns finish before it exits ([sessions and lifecycle](docs/architecture.md#sessions-and-lifecycle)).
+
 Other commands: `npm run typecheck`; in `frontend/`: `npm run build`, `npm run lint`.
 
 ## Known limitations
@@ -103,10 +107,10 @@ A demonstration project, not a production system.
 
 - **German only**, including reply texts and the parser's patterns.
 - **RAG cannot be enabled** and its quality with real models is unmeasured; the knowledge base mixes dated public information with invented company rules ([limitations](docs/rag.md#known-limitations)).
-- **In-memory state and services:** conversations, scheduled changes, registered callbacks and idempotency records are lost on restart, not shared between instances, and never expire. Idempotency lives in the services, so they must be created once and outlive the conversations (the server does). Concurrent requests are not serialised.
-- **Scheduled changes never take effect**, callbacks (employee and scheduled) are recorded in memory and not sent anywhere, and "one change per quarter" is only stated in the FAQ, not enforced.
-- **Conversation memory:** a failing summarizer is retried inline on every later general turn (no back-off), a slow summarization widens the lost-update window of the unserialised in-memory store, and summary quality has not been measured against the real model. See [architecture](docs/architecture.md#known-limitations).
-- **Minimal authentication**, no rate limiting, no API authentication; the server binds to `127.0.0.1` only.
+- **State:** without `DATABASE_URL` everything is in memory and lost on restart. With it, conversations and operations are [persisted](docs/architecture.md#persistence), but partly collected credentials are not. A conversation expires after 30 idle minutes, and one server instance is assumed. A second request for a conversation whose turn is still running gets HTTP 409; this lock covers one process, and different conversations for the same customer are not serialised.
+- **Scheduled changes never take effect**, callbacks (employee and scheduled) are only recorded and not sent anywhere, and "one change per quarter" is only stated in the FAQ, not enforced.
+- **Conversation memory:** a failing summarizer is retried inline on every later general turn (no back-off), a slow summarization keeps the conversation locked longer, and summary quality has not been measured against the real model. See [architecture](docs/architecture.md#known-limitations).
+- **Minimal authentication** and only [basic in-memory limits](docs/security.md#abuse-limits), no API authentication; the server binds to `127.0.0.1` only.
 - **Live routing is unverified:** the `SCHEDULE_CALLBACK` intent and the callback interpreter schema were tested with mocks only.
 - **OpenAI failures** are retried only briefly and only if transient; timed-out requests may still be billed. Reliability is tested with mocks, not against the live API.
 - **Small evaluation** and no frontend tests.

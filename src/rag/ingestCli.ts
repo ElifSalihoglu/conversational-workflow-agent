@@ -7,6 +7,7 @@
  * `--dry-run` and DATABASE_URL to see which.
  */
 import { fileURLToPath } from "node:url";
+import { migrate } from "../db/migrate";
 import { createRequestLogger, describeError } from "../observability/logger";
 import { chunkDocuments } from "./chunk";
 import { RagConfigError, readDatabaseUrl } from "./config";
@@ -45,6 +46,7 @@ async function main(args: readonly string[]): Promise<void> {
     } else {
       if (!process.env.OPENAI_API_KEY?.trim()) throw new RagConfigError("OPENAI_API_KEY is required");
       const embed = createOpenAIEmbedder({ log: createRequestLogger("rag-ingest") });
+      await migrate(pool!);
       report = await ingest({ chunks, skippedSourceIds, prune, dryRun, store: store!, embed });
     }
     console.table(report.sources);

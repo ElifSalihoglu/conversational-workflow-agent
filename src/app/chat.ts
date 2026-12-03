@@ -7,6 +7,7 @@ import type { WorkflowInterpreter } from "../llm/workflowInterpreter";
 import { createTurnContext, type LlmCallContext } from "../llm/reliability";
 import { elapsedMs, noopLogger, type EventLogger } from "../observability/logger";
 import type { DocumentAnswerer } from "../rag/runtime";
+import type { AuthThrottle } from "../workflow/credentials";
 import { handlerFor, handlerForIntent, type WorkflowRegistry } from "../workflow/registry";
 import type { ChatTurn, WorkflowRuntime } from "../workflow/types";
 import { createWorkflowRegistry, type WorkflowServices } from "./workflows";
@@ -40,6 +41,8 @@ export type ChatDependencies = WorkflowServices & {
   readonly interpret?: WorkflowInterpreter;
   /** Optional general conversation generator; without it general questions get the fixed fallback. */
   readonly converse?: ConversationGenerator;
+  /** Limits failed authentications across conversations; the server supplies one per client. */
+  readonly authThrottle?: AuthThrottle;
   /** Document answering (RAG); without it document questions get the fixed fallback. */
   readonly documents?: DocumentAnswerer;
   /** The turn's logger and shared deadline; created here when the caller does not need it (see createTurnContext). */
@@ -86,6 +89,7 @@ export async function handleChatMessage(
     log,
     llm,
     knowledge,
+    ...(deps.authThrottle ? { authThrottle: deps.authThrottle } : {}),
     chatContext: context.generator,
     chatSummary: context.summary,
     ...(interpret ? { interpret } : {}),

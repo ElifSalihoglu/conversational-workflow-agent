@@ -1,5 +1,5 @@
 /*
- * Chunk storage in PostgreSQL + pgvector (schema: db/init/001_rag.sql).
+ * Chunk storage in PostgreSQL + pgvector (schema: db/migrations/001_rag.sql).
  * The only module that talks to the database.
  */
 import pg from "pg";

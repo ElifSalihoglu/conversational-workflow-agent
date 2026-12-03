@@ -11,9 +11,8 @@ import { IdempotencyConflictError } from "./abschlagService";
  * operationId returns the stored result without a second effect. Reusing an
  * operationId for a different request is rejected.
  *
- * Demo simplification: effects and idempotency records live in memory.
- * Production needs durable storage with a unique constraint on operationId
- * written in the same transaction as the callback entry.
+ * This implementation keeps effects and idempotency records in memory, for
+ * tests and runs without a database; db/services.ts is the durable one.
  */
 
 export type CallbackInput = {
@@ -28,6 +27,8 @@ export type CallbackResult = CallbackInput & { readonly kind: "callback_schedule
 export type CallbackService = {
   /** Registers a callback request for the customer. */
   scheduleCallback(input: CallbackInput): Promise<CallbackResult>;
+  /** The result of an applied operation, or null if this id has had no effect. */
+  findOperation(operationId: string): Promise<CallbackResult | null>;
 };
 
 /** The side-effect service of the callback workflow. */
@@ -41,6 +42,7 @@ export function createInMemoryCallbackService(): CallbackService & {
   const completedOperations = new Map<string, CallbackResult>();
   return {
     scheduledCallbacks,
+    findOperation: async (operationId) => completedOperations.get(operationId) ?? null,
     scheduleCallback: async ({ customerId, topic, window, operationId }) => {
       const result: CallbackResult = { kind: "callback_scheduled", customerId, topic, window, operationId };
       const previous = completedOperations.get(operationId);

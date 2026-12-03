@@ -13,7 +13,7 @@ import { createInMemoryCallbackService, type CallbackService } from "../app/call
 import { handleChatMessage } from "../app/chat";
 import { outputViolation } from "../app/conversationGuard";
 import { createWorkflowRegistry } from "../app/workflows";
-import type { ChatApiResponse } from "../contract/chatApi";
+import type { ChatApiErrorBody, ChatApiResponse } from "../contract/chatApi";
 import { handlerFor, type WorkflowRegistry } from "../workflow/registry";
 import { appendExchange, contextStats, selectContext } from "../conversation/history";
 import {
@@ -34,6 +34,7 @@ import { summarizeConversation } from "../llm/summarizer";
 import { routeMessage, type Router } from "../llm/router";
 import type { DocumentAnswerer } from "../rag/runtime";
 import { interpretWorkflowTurn, type WorkflowInterpreter } from "../llm/workflowInterpreter";
+import { AuthThrottledError, createLimiter, type Limits } from "./limits";
 import {
   createRequestLogger,
   describeError,
@@ -53,13 +54,33 @@ const ERROR_MESSAGES = {
   internal: "Es ist ein Fehler aufgetreten. Bitte versuchen Sie es später erneut.",
   /** A transient LLM failure: nothing was changed and the same message can be sent again. */
   unavailable: "Der Assistent ist gerade nicht erreichbar. Bitte versuchen Sie es in einem Moment erneut.",
+  busy: "Ihre vorherige Nachricht wird noch bearbeitet. Bitte versuchen Sie es in einem Moment erneut.",
+  rate_limited: "Zu viele Anfragen. Bitte warten Sie einen Moment.",
+  server_busy: "Der Assistent ist gerade ausgelastet. Bitte versuchen Sie es in einem Moment erneut.",
+  auth_throttled: "Zu viele fehlgeschlagene Anmeldeversuche. Bitte versuchen Sie es später erneut.",
 } as const;
+
+/** Response types that follow an applied operation. */
+const APPLIED_RESPONSES: ReadonlySet<ChatApiResponse["type"]> = new Set([
+  "abschlag_changed",
+  "employee_callback",
+  "callback_scheduled",
+]);
 
 class RequestError extends Error {}
 
 function sendJson(res: ServerResponse, status: number, body: object): void {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
   res.end(JSON.stringify(body));
+}
+
+function sendTooManyRequests(
+  res: ServerResponse,
+  code: "rate_limited" | "server_busy" | "auth_throttled",
+  retryAfterSeconds: number,
+): void {
+  res.setHeader("Retry-After", retryAfterSeconds);
+  sendJson(res, 429, { error: ERROR_MESSAGES[code], code } satisfies ChatApiErrorBody);
 }
 
 async function readBody(req: IncomingMessage): Promise<string> {
@@ -130,6 +151,12 @@ export type ChatServerDependencies = {
   readonly newOperationId?: () => string;
   /** Document answering (RAG). Off unless supplied; main.ts supplies it when RAG is enabled. */
   readonly documents?: DocumentAnswerer;
+  /** Rejects when the database cannot serve requests; supplied with persistence, reported by GET /health. */
+  readonly checkDatabase?: () => Promise<unknown>;
+  /** Overrides of DEFAULT_LIMITS. */
+  readonly limits?: Partial<Limits>;
+  /** Monotonic milliseconds for the limit windows; injectable for tests. */
+  readonly now?: () => number;
 };
 
 type ResolvedDependencies = {
@@ -143,6 +170,9 @@ type ResolvedDependencies = {
   readonly store: ConversationStore;
   readonly newOperationId: () => string;
   readonly documents: DocumentAnswerer | undefined;
+  /** Conversations with a running turn: an in-process lock, so it covers this server only. */
+  readonly activeTurns: Set<string>;
+  readonly limiter: ReturnType<typeof createLimiter>;
 };
 
 /** Non-sensitive workflow fields for logs: type, missing slot names, operationId. */
@@ -177,15 +207,25 @@ async function loadConversation(
 async function handleChat(
   req: IncomingMessage,
   res: ServerResponse,
-  { route, abschlag, callback, workflows, interpret, converse, summarize, store, newOperationId, documents }: ResolvedDependencies,
+  { route, abschlag, callback, workflows, interpret, converse, summarize, store, newOperationId, documents, activeTurns, limiter }: ResolvedDependencies,
 ): Promise<void> {
   const requestId = randomUUID();
   let log: EventLogger = createRequestLogger(requestId);
   const start = performance.now();
   // Lets a reported problem be matched to the server logs.
   res.setHeader("X-Request-Id", requestId);
+  let lockedId: string | null = null;
+  let turnStarted = false;
+  // The socket address only: forwarding headers are client-controlled.
+  const client = req.socket.remoteAddress ?? "unknown";
 
   try {
+    const wait = limiter.admitRequest(client);
+    if (wait > 0) {
+      log.info("chat.rate_limited", { retryAfterSeconds: wait });
+      sendTooManyRequests(res, "rate_limited", wait);
+      return;
+    }
     let request: ChatRequest;
     try {
       request = parseChatRequest(await readBody(req));
@@ -196,6 +236,25 @@ async function handleChat(
         return;
       }
       throw error;
+    }
+
+    // One turn per conversation, from reading its state until it is saved: parallel turns would act on the
+    // same snapshot. Check and add are synchronous. A new conversation needs no lock: its ID is not yet known
+    // to any client.
+    if (request.conversationId !== null && activeTurns.has(request.conversationId)) {
+      log.info("chat.conversation_busy", { conversationId: request.conversationId });
+      sendJson(res, 409, { error: ERROR_MESSAGES.busy, code: "conversation_busy" } satisfies ChatApiErrorBody);
+      return;
+    }
+    turnStarted = limiter.startTurn();
+    if (!turnStarted) {
+      log.info("chat.server_busy");
+      sendTooManyRequests(res, "server_busy", 1);
+      return;
+    }
+    if (request.conversationId !== null) {
+      activeTurns.add(request.conversationId);
+      lockedId = request.conversationId;
     }
 
     const { conversationId, record, isNew } = await loadConversation(store, request.conversationId);
@@ -215,7 +274,13 @@ async function handleChat(
     log.info("chat.context", contextStats(record, context));
     // One deadline for every LLM call of the turn, the summarization after the answer included.
     const llm = createTurnContext(log);
-    const turn = await handleChatMessage(
+    // Before anything can cancel or change it: a stored workflow whose operation was already applied (saving
+    // the conversation failed afterwards) ends here, and this message is not acted on.
+    const recovered =
+      state.status === "active"
+        ? await handlerFor(workflows, state.workflow).recover(state.workflow, { log, llm })
+        : null;
+    const turn = recovered ?? await handleChatMessage(
       request.message,
       state,
       {
@@ -226,13 +291,14 @@ async function handleChat(
         workflows,
         newOperationId,
         log,
+        authThrottle: limiter.authThrottle(client),
         ...(interpret === null ? {} : { interpret }),
         ...(converse === null ? {} : { converse }),
         ...(documents === undefined ? {} : { documents }),
       },
       context,
     );
-    // Saved only after the turn succeeded; on error the previous state and
+    // Saved only after the turn succeeded; otherwise the previous state and
     // history are kept, so a retried turn reuses the same operationId.
     // Memory is redacted with the credentials of the previous and the resulting state:
     // a value typed or cleared in this turn is covered either way.
@@ -252,27 +318,43 @@ async function handleChat(
         violates: (text) => outputViolation(text) !== null,
       });
     }
-    await store.set(conversationId, {
-      state: turn.state,
-      history: appendExchange(record.history, request.message, turn.response.reply, secrets),
-      chatContext: general.chatContext,
-      summary: general.summary,
-      pendingSummary: general.pendingSummary,
-    });
+    try {
+      await store.set(conversationId, {
+        state: turn.state,
+        history: appendExchange(record.history, request.message, turn.response.reply, secrets),
+        chatContext: general.chatContext,
+        summary: general.summary,
+        pendingSummary: general.pendingSummary,
+      });
+    } catch (error) {
+      // An applied operation must be reported, not answered with an error that invites a repeat. A workflow
+      // left active in the store is recognised as executed on its next turn.
+      if (!APPLIED_RESPONSES.has(turn.response.type)) throw error;
+      log.error("chat.save_failed", describeError(error));
+    }
     log.info("chat.response", {
       type: turn.response.type,
       durationMs: elapsedMs(start),
       ...workflowFields(turn.state, workflows),
     });
+    // A requested conversation that no longer exists (expired, or lost with a restart): whatever the
+    // client still shows as verified is not.
+    const lost = isNew && request.conversationId !== null;
+    const account = turn.account ?? (lost ? ({ verified: false } as const) : undefined);
     // Checked against the shared contract, so the body cannot drift from what the frontend parses.
     const body = {
       conversationId,
       ...turn.response,
-      ...(turn.account === undefined ? {} : { account: turn.account }),
+      ...(account === undefined ? {} : { account }),
     } satisfies ChatApiResponse;
     sendJson(res, 200, body);
   } catch (error) {
     // Nothing was stored for this turn: state and history are as before, so the client can resend.
+    if (error instanceof AuthThrottledError) {
+      log.info("chat.auth_throttled", { durationMs: elapsedMs(start), retryAfterSeconds: error.retryAfterSeconds });
+      sendTooManyRequests(res, "auth_throttled", error.retryAfterSeconds);
+      return;
+    }
     const category = llmErrorCategory(error);
     log.error("chat.error", { durationMs: elapsedMs(start), ...describeError(error), llmCategory: category });
     if (category !== null && isTransient(category)) {
@@ -280,14 +362,46 @@ async function handleChat(
     } else {
       sendJson(res, 500, { error: ERROR_MESSAGES.internal });
     }
+  } finally {
+    // Only the request that took the lock or the turn slot releases it.
+    if (lockedId !== null) activeTurns.delete(lockedId);
+    if (turnStarted) limiter.endTurn();
   }
 }
 
+/** How long GET /health waits for the database. */
+const HEALTH_TIMEOUT_MS = 3_000;
+
+async function handleHealth(res: ServerResponse, check: (() => Promise<unknown>) | undefined): Promise<void> {
+  if (check === undefined) {
+    sendJson(res, 200, { status: "ok" });
+    return;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("health check timed out")), HEALTH_TIMEOUT_MS);
+    });
+    await Promise.race([check(), timeout]);
+    sendJson(res, 200, { status: "ok", database: "ok" });
+  } catch (error) {
+    console.error(JSON.stringify({ time: new Date().toISOString(), event: "health.unavailable", ...describeError(error) }));
+    sendJson(res, 503, { status: "unavailable", database: "unavailable" });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export type ChatServer = Server & {
+  /** Resolves once no request handler is running, also one whose client has gone. */
+  whenIdle(): Promise<void>;
+};
+
 /**
- * API-only server with a single route. The user-facing UI is the React app
+ * API-only server with the chat route and GET /health. The user-facing UI is the React app
  * in `frontend/`, which reaches this API through the Vite `/api` proxy.
  */
-export function createChatServer(dependencies: ChatServerDependencies = {}): Server {
+export function createChatServer(dependencies: ChatServerDependencies = {}): ChatServer {
   const abschlag = dependencies.abschlag ?? createInMemoryAbschlagService();
   const callback = dependencies.callback ?? createInMemoryCallbackService();
   const resolved: ResolvedDependencies = {
@@ -313,11 +427,15 @@ export function createChatServer(dependencies: ChatServerDependencies = {}): Ser
     store: dependencies.store ?? createInMemoryConversationStore(),
     newOperationId: dependencies.newOperationId ?? randomUUID,
     documents: dependencies.documents,
+    activeTurns: new Set(),
+    limiter: createLimiter(dependencies.limits, dependencies.now),
   };
-  return createServer(async (req, res) => {
+  const handle = async (req: IncomingMessage, res: ServerResponse) => {
     try {
       if (req.method === "POST" && req.url === "/api/chat") {
         await handleChat(req, res, resolved);
+      } else if (req.method === "GET" && req.url === "/health") {
+        await handleHealth(res, dependencies.checkDatabase);
       } else {
         sendJson(res, 404, { error: ERROR_MESSAGES.notFound });
       }
@@ -328,5 +446,15 @@ export function createChatServer(dependencies: ChatServerDependencies = {}): Ser
         sendJson(res, 500, { error: ERROR_MESSAGES.internal });
       }
     }
+  };
+  const running = new Set<Promise<void>>();
+  const server = createServer((req, res) => {
+    const request = handle(req, res).finally(() => running.delete(request));
+    running.add(request);
+  });
+  return Object.assign(server, {
+    async whenIdle() {
+      while (running.size > 0) await Promise.allSettled(running);
+    },
   });
 }

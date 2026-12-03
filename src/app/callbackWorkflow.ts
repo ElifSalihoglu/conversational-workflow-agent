@@ -212,7 +212,7 @@ function reasonFor({ credentials, topics, windows, question }: CallbackParsed): 
 async function processMessage(
   current: ScheduleCallbackWorkflow,
   turn: WorkflowTurn<CallbackParsed>,
-  { log, callback }: CallbackWorkflowDependencies,
+  { log, callback, authThrottle }: CallbackWorkflowDependencies,
   isStart: boolean,
 ): Promise<ChatTurn> {
   const { parsed, message } = turn;
@@ -243,7 +243,7 @@ async function processMessage(
 
   // Authenticate as soon as both credentials are present; they are cleared either way.
   if (!unresolved) {
-    const step = authenticateStep(workflow, workflow.operationId, log);
+    const step = authenticateStep(workflow, workflow.operationId, log, authThrottle);
     switch (step.kind) {
       case "skipped":
         break;
@@ -360,6 +360,18 @@ export const callbackWorkflow: WorkflowDefinition<ScheduleCallbackWorkflow, Call
     const result = await processMessage(workflow, turn, deps, isStart);
     // A new workflow always starts unverified, unless this very turn authenticated.
     return isStart ? { ...result, account: result.account ?? UNVERIFIED } : result;
+  },
+  async recover({ operationId }, { callback, log }) {
+    const done = await callback.findOperation(operationId);
+    if (done === null) return null;
+    log.info("workflow.recovered", { outcome: done.kind, operationId });
+    return {
+      response: {
+        type: "callback_scheduled",
+        reply: `${WORKFLOW_MESSAGES.alreadyExecuted} ${CALLBACK_MESSAGES.scheduled(done.topic, done.window)}`,
+      },
+      state: IDLE,
+    };
   },
   pending: pendingResponse,
   contextFor(workflow, history: readonly ConversationMessage[]): CallbackContext {
