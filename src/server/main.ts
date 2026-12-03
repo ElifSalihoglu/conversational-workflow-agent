@@ -24,7 +24,7 @@ console.log(JSON.stringify({ time: new Date().toISOString(), event: "server.conf
 const rag = resolveRagConfig();
 console.log(JSON.stringify({ time: new Date().toISOString(), event: "rag.config", enabled: rag.enabled, ...(rag.enabled ? { topK: rag.topK } : {}) }));
 
-// No relevance gate has been evaluated yet, so enabling RAG stops the start here.
+// The application configures no relevance gate, so enabling RAG stops the start here.
 const ragRuntime = createRagRuntime(rag);
 const documents = ragRuntime?.documents;
 

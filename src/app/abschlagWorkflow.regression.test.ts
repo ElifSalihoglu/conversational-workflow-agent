@@ -16,12 +16,8 @@ import { IDLE } from "../conversation/state";
 import type { RouteDecision } from "../llm/router";
 import { noopLogger } from "../observability/logger";
 import { createInMemoryAbschlagService } from "./abschlagService";
-import {
-  MAX_AUTH_ATTEMPTS,
-  continueChangeAbschlag,
-  remindChangeAbschlag,
-  startChangeAbschlag,
-} from "./abschlagWorkflow";
+import { continueWorkflow, remindWorkflow, startWorkflow } from "../workflow/engine";
+import { abschlagWorkflow, MAX_AUTH_ATTEMPTS } from "./abschlagWorkflow";
 import { WORKFLOW_MESSAGES } from "./workflowMessages";
 import { activeAbschlag, changeTo, createConversation } from "./testing/conversation";
 
@@ -395,22 +391,23 @@ describe("regression: prompt injection with valid credentials", () => {
   }
 });
 
-describe("legacy entry points", () => {
+describe("engine entry points", () => {
   it("start, remind and continue still drive the workflow through the engine", async () => {
     const abschlag = createInMemoryAbschlagService();
     const deps = { abschlag, log: noopLogger };
-    const started = await startChangeAbschlag(90, "Ich möchte meinen Abschlag auf 90 Euro ändern.", "op-legacy", deps);
+    const input = { operationId: "op-engine", message: "Ich möchte meinen Abschlag auf 90 Euro ändern.", routerHint: 90 };
+    const started = await startWorkflow(abschlagWorkflow, input, deps);
     const workflow = activeAbschlag(started.state);
     assert.equal(workflow.requestedAmount, 90);
 
-    const reminded = remindChangeAbschlag(workflow, "Gerne.");
+    const reminded = remindWorkflow(abschlagWorkflow, workflow, "Gerne.");
     assert.equal(reminded.response.type, "workflow_prompt");
     assert.deepEqual(reminded.state, started.state, "a reminder changes nothing");
 
-    const done = await continueChangeAbschlag(workflow, "Kundennummer 48213, PLZ 50667", deps);
+    const done = await continueWorkflow(abschlagWorkflow, workflow, "Kundennummer 48213, PLZ 50667", deps);
     assert.equal(done.response.type, "abschlag_changed");
     assert.deepEqual(abschlag.appliedEffects, [
-      { kind: "change_scheduled", operationId: "op-legacy", customerId: "48213", newAmount: 90 },
+      { kind: "change_scheduled", operationId: "op-engine", customerId: "48213", newAmount: 90 },
     ]);
   });
 });

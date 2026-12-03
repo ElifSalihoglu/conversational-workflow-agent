@@ -13,7 +13,7 @@ import type {
 
 // The wire types come from the backend contract (src/contract/chatApi.ts), the
 // single source of truth. Type-only import: nothing of it ends up in the bundle.
-export type { AccountStatus, ChatErrorCode, Citation }
+export type { AccountStatus, Citation }
 
 export type ChatResponseType = SharedChatApiResponse['type']
 

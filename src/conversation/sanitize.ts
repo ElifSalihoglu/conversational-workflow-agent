@@ -60,7 +60,7 @@ export function sanitizeForGeneration(text: string, secrets: readonly string[] =
     .replace(ID_LABEL, (_m, label: string) => `${label}${hit()}`)
     .replace(IBAN, hit)
     .replace(EMAIL, hit)
-    .replace(LONG_DIGITS, (match, digits: string, rest: string) =>
+    .replace(LONG_DIGITS, (match, _digits: string, rest: string) =>
       UNIT.test(rest) ? match : `${hit()}${rest}`,
     );
   return { text: out, redactions };

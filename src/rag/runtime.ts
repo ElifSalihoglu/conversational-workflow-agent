@@ -30,7 +30,8 @@ export function createDocumentAnswerer({
 /**
  * Undefined while RAG is disabled. Enabled RAG needs a relevance gate that has
  * been evaluated on retrieval results; without one, startup fails rather than
- * answering from whatever happens to be nearest. No such gate exists yet.
+ * answering from whatever happens to be nearest. The application configures none:
+ * the final evaluation did not support enabling RAG (docs/evaluation.md).
  */
 export function createRagRuntime(
   config: RagConfig,

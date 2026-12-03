@@ -13,7 +13,6 @@ import type { Customer } from "../domain/customer";
 import type { EventLogger } from "../observability/logger";
 import { authenticateStep, initialCredentials, MAX_AUTH_ATTEMPTS } from "../workflow/credentials";
 import { executionCue } from "../workflow/cues";
-import { continueWorkflow, remindWorkflow, startWorkflow } from "../workflow/engine";
 import type {
   CandidateValues,
   ChatTurn,
@@ -50,7 +49,6 @@ import { WORKFLOW_MESSAGES } from "./workflowMessages";
  */
 
 export { MAX_AUTH_ATTEMPTS };
-export type { ChatTurn };
 
 export type AbschlagServices = { readonly abschlag: AbschlagService };
 
@@ -207,30 +205,6 @@ export const abschlagWorkflow: WorkflowDefinition<
     operationId: workflow.operationId,
   }),
 };
-
-// Entry points kept for callers and tests that predate the generic engine.
-
-/** Starts a new workflow after the router proposed CHANGE_ABSCHLAG. */
-export const startChangeAbschlag = (
-  proposedAmount: number | null,
-  message: string,
-  operationId: string,
-  deps: WorkflowDependencies,
-  history: readonly ConversationMessage[] = [],
-): Promise<ChatTurn> =>
-  startWorkflow(abschlagWorkflow, { operationId, message, routerHint: proposedAmount }, deps, history);
-
-/** Repeats the prompt for the next missing slot after a small-talk acknowledgement. */
-export const remindChangeAbschlag = (workflow: ChangeAbschlagWorkflow, acknowledgement: string): ChatTurn =>
-  remindWorkflow(abschlagWorkflow, workflow, acknowledgement);
-
-/** Handles a message while the workflow is active. Never calls the entry router. */
-export const continueChangeAbschlag = (
-  current: ChangeAbschlagWorkflow,
-  message: string,
-  deps: WorkflowDependencies,
-  history: readonly ConversationMessage[] = [],
-): Promise<ChatTurn> => continueWorkflow(abschlagWorkflow, current, message, deps, history);
 
 /** "Nicht auf 90 Euro" while 90 is collected: the amount is invalid until a new one is given. */
 function withoutRejectedAmount(

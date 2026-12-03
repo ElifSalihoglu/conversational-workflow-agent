@@ -13,11 +13,11 @@ import {
 } from "./reliability";
 
 /*
- * Shared OpenAI plumbing for the two LLM components (entry router and
- * workflow interpreter): the lazily created client, the configurable model
- * and the one structured-output request both of them make, with timeouts and
- * retries from reliability.ts. Prompts, schemas and the interpretation of the
- * result stay in the components themselves.
+ * Shared OpenAI plumbing for the LLM components (entry router, workflow
+ * interpreter, general conversation, summarizer and grounded answers): the
+ * lazily created client, the configurable model and the structured-output
+ * request, with timeouts and retries from reliability.ts. Prompts, schemas and
+ * the interpretation of the result stay in the components themselves.
  */
 
 /** Model used when `OPENAI_MODEL` is not set. */

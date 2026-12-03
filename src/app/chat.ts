@@ -21,7 +21,6 @@ import { answerGeneral } from "./generalConversation";
 import { createKnowledgeService } from "./knowledgeService";
 import { WORKFLOW_MESSAGES } from "./workflowMessages";
 
-export type { AccountStatus, ChatResponse } from "../contract/chatApi";
 export type { ChatTurn } from "../workflow/types";
 
 /**

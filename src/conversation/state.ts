@@ -1,7 +1,7 @@
 import type { WorkflowSlot } from "../contract/chatApi";
 import type { CallbackTopic, CallbackWindow } from "../domain/callback";
 import { credentialSecrets, missingCredentialSlots } from "../workflow/credentials";
-import { IDLE, type AuthenticatedBase, type ConversationState, type CredentialState } from "../workflow/types";
+import { IDLE, type AuthenticatedBase, type ConversationState } from "../workflow/types";
 
 /**
  * Explicit, slot-based conversation state.
@@ -11,7 +11,7 @@ import { IDLE, type AuthenticatedBase, type ConversationState, type CredentialSt
  * slots. The generic parts (WorkflowBase, credentials, ConversationState) are
  * defined in `workflow/types.ts`; this file holds the Abschlag-specific state.
  */
-export type { ConversationState, CredentialState };
+export type { ConversationState };
 
 /** The slots the Abschlag workflow and its parser deal with. */
 export type AbschlagSlot = Extract<WorkflowSlot, "amount" | "kundennummer" | "plz">;

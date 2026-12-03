@@ -2,7 +2,7 @@ import OpenAI from "openai";
 import type { EventLogger } from "../observability/logger";
 
 /*
- * Reliability layer shared by the two LLM components: configuration,
+ * Reliability layer shared by the LLM components: configuration,
  * failure classification and a bounded retry loop.
  *
  * - Every LLM call has a deadline. The deadline can be shared by all calls of

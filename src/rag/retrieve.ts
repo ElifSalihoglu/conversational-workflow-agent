@@ -1,7 +1,7 @@
 /*
  * Hybrid retrieval: German full-text search and exact cosine vector search,
- * fused with RRF. Independent of chat and workflow code. There is no relevance
- * threshold yet: vector search returns its nearest chunks however distant.
+ * fused with RRF. Independent of chat and workflow code. Retrieval applies no
+ * relevance threshold: vector search returns its nearest chunks however distant.
  *
  * Neither the query nor chunk content is ever logged.
  */

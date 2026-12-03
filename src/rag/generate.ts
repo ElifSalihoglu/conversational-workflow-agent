@@ -1,6 +1,7 @@
 /*
  * Grounded answer generation over retrieved chunks, with citations. Independent
- * of chat and workflow code; nothing user-facing calls it yet.
+ * of chat and workflow code; the chat reaches it only through the knowledge
+ * service, and only with RAG enabled.
  *
  * The model only proposes: code selects the evidence (relevance gate, context
  * budget), accepts only citation ids it handed out, and builds the source
@@ -47,8 +48,6 @@ export class RelevanceGateError extends Error {
     this.name = "RelevanceGateError";
   }
 }
-
-export type { Citation } from "../contract/chatApi";
 
 export type GroundedAnswer =
   | { readonly status: "answered"; readonly reply: string; readonly citations: readonly Citation[] }
