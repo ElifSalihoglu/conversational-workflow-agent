@@ -242,6 +242,23 @@
   overflow-wrap: anywhere;
 }
 
+.message__bubble p {
+  margin: 0;
+}
+
+.message__sources {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 0.85em;
+  color: var(--muted);
+}
+
+.message__sources ul {
+  margin: 2px 0 0;
+  padding-left: 18px;
+}
+
 .message--user .message__bubble {
   color: #fff;
   background: var(--primary);

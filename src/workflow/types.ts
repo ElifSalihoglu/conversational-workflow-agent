@@ -1,3 +1,4 @@
+import type { KnowledgeService } from "../app/knowledgeService";
 import type { AccountStatus, ChatResponse, WorkflowSlot } from "../contract/chatApi";
 import type { ChangeAbschlagWorkflow, ScheduleCallbackWorkflow } from "../conversation/state";
 import type { ConversationMessage, GeneralExchange } from "../conversation/history";
@@ -106,6 +107,8 @@ export type WorkflowRuntime = {
   readonly llm?: LlmCallContext;
   /** General conversation generator; without it a general question gets the fixed fallback. */
   readonly converse?: ConversationGenerator;
+  /** Approved FAQs and document answers; without it only FAQs are answered. */
+  readonly knowledge?: KnowledgeService;
   /** The generator's own short context (general turns only, redacted). */
   readonly chatContext?: readonly ConversationMessage[];
   /** Untrusted recap of older general turns, for the generator only. */

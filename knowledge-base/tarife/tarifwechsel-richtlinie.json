@@ -1,0 +1,10 @@
+{
+  "title": "Richtlinie (fiktiv): Tarifwechsel beim Demo-Versorger",
+  "entries": [
+    { "id": "antrag", "title": "Tarifwechsel beantragen", "text": "Fiktive Regel: Ein Wechsel zwischen Tarifen des Demo-Versorgers wird in Textform im Kundenportal oder nach einem Rückruf zum Thema Tarif beantragt. Im Chat selbst wird kein Tarif umgestellt. Vor der Bestätigung erhält der Kunde die Vertragszusammenfassung mit Preisen, Beginn, Kündigungsfrist und Bonusregeln." },
+    { "id": "termin", "title": "Wirksamkeit eines Tarifwechsels", "text": "Fiktive Regel: Geht der Antrag bis zum 15. eines Monats ein, gilt der neue Tarif ab dem Ersten des Folgemonats, sonst ab dem Ersten des übernächsten Monats. Zum Wechseltag wird ein Zählerstand benötigt, damit alter und neuer Preis getrennt abgerechnet werden." },
+    { "id": "laufzeitbindung", "title": "Wechsel während einer Mindestlaufzeit", "text": "Fiktive Regel: Während der ersten zwölf Monate von Strom Fix 12 ist ein Wechsel nur nach Strom Dynamik möglich. Alle anderen Wechsel erfolgen zum Laufzeitende. Gesetzliche Sonderkündigungsrechte, etwa bei Preisänderungen, bleiben unberührt." },
+    { "id": "dynamik", "title": "Voraussetzungen für Strom Dynamik", "text": "Fiktive Regel: Strom Dynamik beginnt erst, wenn ein intelligentes Messsystem eingebaut ist und Werte übermittelt. Fehlt es, wird der Antrag bis zum Einbau zurückgestellt; der bisherige Tarif gilt weiter. Vor Abschluss werden Chancen und Preisrisiken erläutert." },
+    { "id": "abschlag", "title": "Abschlag nach einem Tarifwechsel", "text": "Fiktive Regel: Nach der Umstellung schlägt der Demo-Versorger einen Abschlag vor, der sich am bisherigen Jahresverbrauch und den neuen Preisen orientiert. Der Kunde kann ihn nach den Regeln zur Abschlagsänderung anpassen." }
+  ]
+}

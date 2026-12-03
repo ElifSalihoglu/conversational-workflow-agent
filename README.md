@@ -17,6 +17,7 @@ The demo scenario is the monthly advance payment (*Abschlag*): the agent answers
 - **A second workflow, `SCHEDULE_CALLBACK`:** topic (Abschlag, Rechnung, Tarif) and time window (vormittags, nachmittags), with the same authentication and execution rules.
 - **A generic workflow engine:** a workflow is a typed `WorkflowDefinition`; the engine, the registry and the shared authentication are the same for both workflows ([how to add one](docs/workflow.md#adding-a-workflow)).
 - **At-most-once execution** per workflow instance via an `operationId`; small talk without an LLM call.
+- **Document answers with citations (RAG), disabled:** built and tested with fakes, but it cannot be enabled until a relevance gate has been evaluated ([details](#knowledge-and-rag)).
 
 ```text
 Customer: Ich möchte meinen Abschlag auf 90 Euro ändern.
@@ -42,16 +43,17 @@ flowchart LR
     Orch -->|"active workflow"| WF["Workflow<br/>engine + definition<br/>(deterministic)"]
     Router -->|"FAQ id"| FAQ["Approved FAQ"]
     Router -->|"workflow intent"| WF
+    Router -.->|"document question"| RAG["Document answers<br/>(RAG, disabled)"]
     WF -.->|"unresolved messages"| Interp["Interpreter<br/>(LLM, proposes)"]
     WF --> Op["Business operation<br/>auth · ±30 % rule"] --> Svc["Workflow services<br/>Abschlag · Callback<br/>idempotent"]
 ```
 
-Every reply text is an approved FAQ answer or a fixed template; the model never writes what the customer sees. Backend and frontend share one set of response types (`src/contract/`). Details: [docs/architecture.md](docs/architecture.md), [docs/workflow.md](docs/workflow.md).
+Replies are approved FAQ answers or fixed templates. The model writes text the customer sees only for general conversation and, once RAG can be enabled, for cited document answers; neither can change state or execute anything. Backend and frontend share one set of response types (`src/contract/`). Details: [docs/architecture.md](docs/architecture.md), [docs/workflow.md](docs/workflow.md).
 
 ## LLM integration
 
-- **Two components**, both using OpenAI structured outputs (strict JSON schema, validated with Zod): an entry router for new requests, and one shared workflow interpreter used only for messages the parser cannot resolve. The interpreter's prompt sections and strict output schema (string, number or enum fields) come from the active workflow's definition.
-- **Configuration:** `gpt-5.4-mini` by default (`OPENAI_MODEL`). Both components share one client and request helper (`src/llm/openai.ts`).
+- **Components**, all using OpenAI structured outputs (strict JSON schema, validated with Zod): an entry router for new requests, one shared workflow interpreter used only for messages the parser cannot resolve, a general conversation generator and its summarizer, and the document answer generator (RAG, disabled). The interpreter's prompt sections and strict output schema (string, number or enum fields) come from the active workflow's definition.
+- **Configuration:** `gpt-5.4-mini` by default (`OPENAI_MODEL`). They share one client and request helper (`src/llm/openai.ts`).
 - **Reliability:** one time budget per chat turn (`OPENAI_TOTAL_TIMEOUT_MS`, 20 s), a per-attempt timeout (`OPENAI_TIMEOUT_MS`, 10 s), and up to 3 attempts (`OPENAI_MAX_ATTEMPTS`) for transient failures only, with backoff and `Retry-After` limits. If the interpreter is unavailable, the turn keeps only parser-validated values and neither authenticates nor executes; if the router is, the API answers 503 (without `Retry-After`) and nothing is stored.
 - **Model output is an untrusted proposal.** FAQ ids are keys into the catalog, amounts and credentials must appear literally in the message, and inconsistent output resolves to the safe side.
 
@@ -59,15 +61,26 @@ Every reply text is an approved FAQ answer or a fixed template; the model never 
 
 Parsing of simple values, validation, authentication, the ±30 % rule (in integer cents), every state transition, idempotency and every reply are plain TypeScript. A prompt injection can change what is proposed, not what is allowed. Details: [docs/security.md](docs/security.md).
 
+## Knowledge and RAG
+
+An informational question that no FAQ covers can be answered from 40 German documents in `knowledge-base/`: PostgreSQL full-text and pgvector search merged by Reciprocal Rank Fusion, then generation that must cite the supplied passages. Every document is classified in `knowledge-sources/manifest.json` as a sourced `industry_fact` or an invented `fictional_policy`, and code appends a notice to answers that rely on company fiction or time-limited statements.
+
+**`RAG_ENABLED` is `false` by default and must stay so:** no relevance gate has been evaluated, and enabling RAG stops the server at start-up. The app needs no database. Setup, ingestion (including `--dry-run` and `--prune`), configuration and limitations: [docs/rag.md](docs/rag.md).
+
+```bash
+npx tsx src/rag/ingestCli.ts --dry-run   # offline: load and chunk the knowledge base, no database or API
+```
+
 ## Testing
 
 ```bash
-npm test    # 563 tests in 28 files, no API key or network needed
+npm test    # 609 tests in 35 files, no API key, network or database needed
 ```
 
-- **Verified:** the deterministic tests (latest run: 563 passed, 0 skipped, mocked clients), backend typecheck, frontend lint and build, and `npm audit` (no findings at the last check).
+- **Verified:** the deterministic tests (latest run: 609 passed, 0 skipped, mocked clients), backend typecheck, frontend lint and build, and `npm audit` for both packages (no findings on 2026-12-03).
+- **PostgreSQL integration tests** (`npm run test:rag`, needs `RAG_TEST_DATABASE_URL`) are separate: 7 of 7 passed on 2026-12-03. Pruning is tested only against the in-memory store.
 - **Shared harness:** the workflow tests run conversations through `src/app/testing/conversation.ts`, which fakes only the LLM components.
-- **Not measured:** how well the real model routes questions with the current FAQ catalog, and whether it routes callback requests to `SCHEDULE_CALLBACK`. The paid evals (`npm run eval:faq`, `npm run eval:faq:hard`) exist but have no recorded results, were not re-run after the router prompt changed, and do not cover the callback intent or the per-workflow interpreter schemas. See [docs/evaluation.md](docs/evaluation.md).
+- **Not measured:** how well the real model routes questions with the current FAQ catalog, and whether it routes callback requests to `SCHEDULE_CALLBACK`. The paid evals (`npm run eval:faq`, `npm run eval:faq:hard`) exist but have no recorded results, were not re-run after the router prompt changed, and do not cover the callback intent or the per-workflow interpreter schemas. **Live RAG evaluation, relevance calibration and FAQ regression are deferred to final evaluation.** See [docs/evaluation.md](docs/evaluation.md).
 
 ## Quick start
 
@@ -89,6 +102,7 @@ Other commands: `npm run typecheck`; in `frontend/`: `npm run build`, `npm run l
 A demonstration project, not a production system.
 
 - **German only**, including reply texts and the parser's patterns.
+- **RAG cannot be enabled** and its quality with real models is unmeasured; the knowledge base mixes dated public information with invented company rules ([limitations](docs/rag.md#known-limitations)).
 - **In-memory state and services:** conversations, scheduled changes, registered callbacks and idempotency records are lost on restart, not shared between instances, and never expire. Idempotency lives in the services, so they must be created once and outlive the conversations (the server does). Concurrent requests are not serialised.
 - **Scheduled changes never take effect**, callbacks (employee and scheduled) are recorded in memory and not sent anywhere, and "one change per quarter" is only stated in the FAQ, not enforced.
 - **Conversation memory:** a failing summarizer is retried inline on every later general turn (no back-off), a slow summarization widens the lost-update window of the unserialised in-memory store, and summary quality has not been measured against the real model. See [architecture](docs/architecture.md#known-limitations).
@@ -101,6 +115,6 @@ Full lists: [architecture](docs/architecture.md#known-limitations) and [security
 
 ## Documentation
 
-[Architecture](docs/architecture.md) · [Workflow](docs/workflow.md) · [Security](docs/security.md) · [Evaluation](docs/evaluation.md) · [Frontend](frontend/README.md)
+[Architecture](docs/architecture.md) · [Workflow](docs/workflow.md) · [Knowledge and RAG](docs/rag.md) · [Security](docs/security.md) · [Evaluation](docs/evaluation.md) · [Frontend](frontend/README.md)
 
 No license has been added yet.

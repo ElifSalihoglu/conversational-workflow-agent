@@ -9,15 +9,22 @@
     "test": "node scripts/run-tests.mjs",
     "start": "tsx --env-file=.env src/server/main.ts",
     "eval:faq": "tsx --env-file=.env eval/runFaqEval.ts",
-    "eval:faq:hard": "tsx --env-file=.env eval/runFaqHardEval.ts"
+    "eval:faq:hard": "tsx --env-file=.env eval/runFaqHardEval.ts",
+    "rag:ingest": "tsx --env-file=.env src/rag/ingestCli.ts",
+    "test:rag": "node --import tsx --test --test-concurrency=1 src/rag/store.integration.ts src/rag/retrieve.integration.ts"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",
+    "@types/pg": "^8.23.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   },
   "dependencies": {
+    "@langchain/core": "^1.5.1",
+    "@langchain/textsplitters": "^1.0.2",
     "openai": "^6.49.0",
+    "pdf-parse": "^2.4.5",
+    "pg": "^8.23.1",
     "zod": "^4.6.5"
   },
   "engines": {

@@ -1,0 +1,90 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 1298 >>
+stream
+BT 15 TL 56 790 Td
+/F1 11 Tf (Richtlinie (fiktiv): Tarifübersicht Strom des Demo-Versorgers) Tj T*
+/F1 11 Tf (Alle Tarife und Preise sind frei erfunden und dienen nur diesem Demonstrationsprojekt.) Tj T*
+/F1 11 Tf (Preisstand der fiktiven Liste: 1. Oktober 2026. Bruttopreise einschließlich 19 %) Tj T*
+/F1 11 Tf (Umsatzsteuer.) Tj T*
+/F1 11 Tf () Tj T*
+/F2 10 Tf (Tarif            Grundpreis    Arbeitspreis     Erstlaufzeit) Tj T*
+/F2 10 Tf (Strom Flex       12,50 EUR/M.  33,40 ct/kWh     keine) Tj T*
+/F2 10 Tf (Strom Fix 12     13,90 EUR/M.  31,90 ct/kWh     12 Monate) Tj T*
+/F2 10 Tf (Strom Dynamik    14,90 EUR/M.  Börse + 18,70 ct keine) Tj T*
+/F2 10 Tf (Wärmestrom        9,80 EUR/M.  26,60 ct/kWh     12 Monate) Tj T*
+/F1 11 Tf () Tj T*
+/F1 11 Tf (Kündigung: Strom Flex und Strom Dynamik jederzeit mit einem Monat Frist. Strom Fix 12) Tj T*
+/F1 11 Tf (und) Tj T*
+/F1 11 Tf (Wärmestrom mit einem Monat Frist zum Ende der Erstlaufzeit, danach jederzeit mit einem) Tj T*
+/F1 11 Tf (Monat) Tj T*
+/F1 11 Tf (Frist. Gesetzliche Sonderkündigungsrechte gelten zusätzlich.) Tj T*
+/F1 11 Tf () Tj T*
+/F1 11 Tf (Preisgarantie: nur Strom Fix 12, eingeschränkt auf den Versorgeranteil. Der) Tj T*
+/F1 11 Tf (Neukundenbonus) Tj T*
+/F1 11 Tf (von 60 Euro gilt ausschließlich für Strom Fix 12.) Tj T*
+ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >>
+endobj
+8 0 obj
+<< /Length 1326 >>
+stream
+BT 15 TL 56 790 Td
+/F1 11 Tf (Richtlinie (fiktiv): Tarifvoraussetzungen und Rechenbeispiele) Tj T*
+/F1 11 Tf () Tj T*
+/F1 11 Tf (Strom Dynamik: nur mit intelligentem Messsystem. Der Arbeitspreis besteht aus dem) Tj T*
+/F1 11 Tf (jeweiligen) Tj T*
+/F1 11 Tf (Börsenpreis und einem festen Aufschlag von 18,70 ct/kWh einschließlich Abgaben und) Tj T*
+/F1 11 Tf (Steuern.) Tj T*
+/F1 11 Tf (Wärmestrom: für Wärmepumpen mit eigenem Zähler. Netzentgeltreduzierungen für steuerbare) Tj T*
+/F1 11 Tf (Verbrauchseinrichtungen werden gesondert auf der Rechnung ausgewiesen.) Tj T*
+/F1 11 Tf () Tj T*
+/F1 11 Tf (Jahreskosten bei gleichbleibenden Preisen, ohne Bonus:) Tj T*
+/F2 10 Tf (Jahresverbrauch   Strom Flex     Strom Fix 12) Tj T*
+/F2 10 Tf (1.500 kWh         651,00 EUR     645,30 EUR) Tj T*
+/F2 10 Tf (2.500 kWh         985,00 EUR     964,30 EUR) Tj T*
+/F2 10 Tf (4.000 kWh       1.486,00 EUR   1.442,80 EUR) Tj T*
+/F1 11 Tf () Tj T*
+/F1 11 Tf (Rechenweg: zwölf Grundpreise plus Verbrauch mal Arbeitspreis. Für Strom Dynamik wird) Tj T*
+/F1 11 Tf (keine) Tj T*
+/F1 11 Tf (Jahreszahl genannt, weil der Börsenpreis und das Verbrauchsprofil unbekannt sind.) Tj T*
+/F1 11 Tf (Abschläge ergeben sich nicht automatisch aus dieser Tabelle, sondern aus dem Verbrauch) Tj T*
+/F1 11 Tf (des) Tj T*
+/F1 11 Tf (einzelnen Haushalts.) Tj T*
+ET
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000218 00000 n 
+0000000313 00000 n 
+0000000449 00000 n 
+0000001799 00000 n 
+0000001935 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+3313
+%%EOF

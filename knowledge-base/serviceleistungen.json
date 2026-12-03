@@ -1,0 +1,20 @@
+{
+  "title": "Serviceleistungen",
+  "entries": [
+    {
+      "id": "erreichbarkeit",
+      "title": "Erreichbarkeit des Kundenservice",
+      "text": "Der fiktive Kundenservice ist montags bis freitags von 8 bis 18 Uhr erreichbar."
+    },
+    {
+      "id": "stoerung",
+      "title": "Störungen im Stromnetz",
+      "text": "Bei einem Stromausfall prüfen Sie zuerst Ihre Sicherungen. Störungen im Netz meldet man beim örtlichen Netzbetreiber, der rund um die Uhr erreichbar ist."
+    },
+    {
+      "id": "rechnungskopie",
+      "title": "Rechnungskopie",
+      "text": "Eine Kopie Ihrer letzten Jahresrechnung erhalten Sie kostenfrei im Kundenportal."
+    }
+  ]
+}

@@ -17,7 +17,7 @@ function toChatItem(response: ChatApiResponse, id: string): ChatItem {
     case 'employee_callback':
       return { id, kind: 'result', status: 'info', title: 'Rückruf durch einen Mitarbeiter', detail: response.reply }
     default:
-      return { id, kind: 'message', role: 'assistant', text: response.reply }
+      return { id, kind: 'message', role: 'assistant', text: response.reply, citations: response.citations }
   }
 }
 

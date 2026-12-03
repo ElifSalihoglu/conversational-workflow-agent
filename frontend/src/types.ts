@@ -1,3 +1,5 @@
+import type { Citation } from './api'
+
 /** One entry in the chat timeline: a text message or a result card. */
 export type ChatItem =
   | {
@@ -5,6 +7,8 @@ export type ChatItem =
       readonly kind: 'message'
       readonly role: 'user' | 'assistant'
       readonly text: string
+      /** Sources of an answer generated from documents. */
+      readonly citations?: readonly Citation[]
       /** Visual hint only, e.g. for connection errors. */
       readonly tone?: 'error'
     }

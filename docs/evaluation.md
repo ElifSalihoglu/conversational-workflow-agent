@@ -8,7 +8,7 @@ Two different things are checked here: deterministic behaviour of the code (test
 npm test
 ```
 
-The LLM components are replaced by fakes, so the tests need no API key and no network, and `OPENAI_API_KEY` can be unset. Latest run: **563 tests in 28 files (127 suites), 563 passed, 0 failed, 0 skipped.** The suite runs in a few seconds.
+The LLM components are replaced by fakes, so the tests need no API key and no network, and `OPENAI_API_KEY` can be unset. Latest run: **609 tests in 35 files (143 suites), 609 passed, 0 failed, 0 skipped.** The suite runs in a few seconds.
 
 `npm test` runs `scripts/run-tests.mjs`. It finds every `*.test.ts` file under `src/` itself, so discovery does not depend on shell globbing or the Node version, and it fails if no file is found. Tests sit next to the code they cover.
 
@@ -22,8 +22,11 @@ The LLM components are replaced by fakes, so the tests need no API key and no ne
 | General conversation | `conversation/sanitize.test.ts`, `app/hybridConversation.test.ts`, `server/hybridConversation.test.ts` | 112 | Context-aware redaction (quantities, years and amounts kept; identifiers removed), phrase checks without topic blocking, general answers and follow-up context, provider boundaries and output guard, clarification of mixed and unclear intent, topic switch and resumption inside a workflow (state untouched, resume cue, hold never released), the slot gate and per-amount change evidence (unrelated numbers never update slots, whoever proposes them; labelled credentials do not vouch for amounts), redaction of known workflow credentials, credential isolation, prompt injection, generator failure and shared deadline, log privacy, HTTP behaviour |
 | Rolling summary | `conversation/summarization.test.ts` | 8 | Batch trigger and rolling update, 600-character bound, skip when too little deadline is left, failure recovery with retry and overflow, redaction of summarizer input and output, output guard, logs without content. Context selection and the shared budget are tested in `conversationContext.test.ts`; the full lifecycle, workflow isolation and storage integrity over HTTP in `server/hybridConversation.test.ts` and `server/conversationMemory.test.ts` |
 | LLM plumbing and reliability | `llm/openai.test.ts`, `llm/router.test.ts`, `llm/reliability.test.ts`, `llm/requestReliability.test.ts` | 90 | `OPENAI_*` configuration and validation, error classification, retries, backoff, `Retry-After`, per-attempt and shared deadlines (including the early-timer race), cancellation and timer cleanup, late results of abandoned attempts, monotonic versus wall-clock time, retry exhaustion, permanent failures, the logged outcome of refusals and incomplete or invalid output, preserved error classes and cause chains, log privacy; fake clients and fake time, no network |
+| Knowledge and RAG | `rag/config.test.ts`, `rag/ingestion.test.ts`, `rag/storage.test.ts`, `rag/retrieval.test.ts`, `rag/generation.test.ts`, `rag/provenance.test.ts`, `app/knowledge.test.ts` | 46 | Configuration and fail-closed start, loading and chunking the shipped knowledge base, embedding validation and reuse, ingestion, dry run, guarded pruning, query sanitizing, RRF, gate, evidence budget, citation validation, provenance and notices, routing and workflow integration; fake embedder, store and model |
 
-Per-area counts add up to the total of 563. The workflow tests share one harness (`src/app/testing/conversation.ts`), which runs conversations through `handleChatMessage` like the server and fakes only the LLM components. `workflow/types.check.ts` holds compile-time checks of the workflow contracts and is verified by `npm run typecheck`. Line coverage can be measured with `node --import tsx --test --experimental-test-coverage` over the test files (99.19 % lines, 96.13 % branches when last measured, before the memory phases; not enforced). The workflow, HTTP and LLM tests also cover the failure scenarios: transient and permanent LLM failures, interpreter degradation (no unresolved value is applied, labelled values survive, and an unresolved turn neither authenticates nor executes, so a possible cancellation, correction or go-ahead cannot be acted on), a failed turn leaving state and history untouched, a resend completing the change once, and one shared deadline per turn.
+Per-area counts add up to the total of 609. The workflow tests share one harness (`src/app/testing/conversation.ts`), which runs conversations through `handleChatMessage` like the server and fakes only the LLM components. `workflow/types.check.ts` holds compile-time checks of the workflow contracts and is verified by `npm run typecheck`. Line coverage can be measured with `node --import tsx --test --experimental-test-coverage` over the test files (99.19 % lines, 96.13 % branches when last measured, before the memory phases; not enforced). The workflow, HTTP and LLM tests also cover the failure scenarios: transient and permanent LLM failures, interpreter degradation (no unresolved value is applied, labelled values survive, and an unresolved turn neither authenticates nor executes, so a possible cancellation, correction or go-ahead cannot be acted on), a failed turn leaving state and history untouched, a resend completing the change once, and one shared deadline per turn.
+
+**PostgreSQL integration tests** (`npm run test:rag`: `rag/store.integration.ts`, `rag/retrieve.integration.ts`) are not part of `npm test`. They need `RAG_TEST_DATABASE_URL` and work in a temporary schema. Latest run (2026-12-03, temporary local PostgreSQL 17 + pgvector, fake embeddings): **7 of 7 passed.** They do not cover pruning, which is tested only against the in-memory store.
 
 What the tests do **not** show: how the real model behaves. They prove that the code handles any proposal safely, not that the model proposes the right thing.
 
@@ -36,23 +39,34 @@ npm run eval:faq:hard   # 19 harder questions
 
 These run the real entry router (`routeMessage`) against the OpenAI API, so they need `OPENAI_API_KEY`, cost money and are not part of `npm test`. They use `OPENAI_MODEL` like the application does (default `gpt-5.4-mini`).
 
-- **What is measured:** whether the router maps a question to the right FAQ id. A `CHANGE_ABSCHLAG` or `UNSUPPORTED` result counts as "no FAQ answer". The report shows accuracy, the *unknown false-positive rate* (how often a question outside the FAQ gets a FAQ answer), latency and the failures.
+- **What is measured:** whether the router maps a question to the right FAQ id. Any non-FAQ intent counts as "no FAQ answer". The report shows accuracy, the *unknown false-positive rate* (how often a question outside the FAQ gets a FAQ answer), latency and the failures.
 - **Cases:** `eval/faqCases.ts` (baseline, including out-of-scope questions) and `eval/faqHardCases.ts` (paraphrases, near-misses, individual-amount questions, and a few injection-style questions). Questions are German and refer to the three FAQ topics.
 - **Not covered:** the workflow interpreter (including the callback interpreter schema), change-intent and `SCHEDULE_CALLBACK` routing, extraction of amounts from sentences, and adversarial robustness. There is no eval set for them.
 - **Because the prompts embed the FAQ catalog** (`src/data/faq.ts`), changing the catalog changes the prompts. The catalog was rewritten for this project after the last recorded runs, so older numbers do not apply.
 
 **No evaluation results are recorded for the current catalog and prompts.** Run both commands before quoting accuracy figures.
 
+## Deferred to final evaluation
+
+Not run yet; all three need paid API calls.
+
+- **Live evaluation** of retrieval, grounded answers, citations, provenance handling and injection resistance with the real models. No RAG evaluation set exists yet.
+- **Relevance calibration:** choosing and measuring the relevance gate. Until then RAG stays disabled and the server refuses to start with it enabled.
+- **FAQ regression:** `npm run eval:faq` and `npm run eval:faq:hard` against the router prompt that now includes `DOCUMENT_QUESTION`. The prompt change applies even while RAG is disabled.
+
 ## What is verified and what is not
 
 | Claim | Status |
 |---|---|
-| Business rules, parsing, workflow transitions, idempotency, privacy of logs, retry and timeout logic, failure handling | Verified by the 563 deterministic tests (latest run: all passed), using mocked clients and fake time |
+| Business rules, parsing, workflow transitions, idempotency, privacy of logs, retry and timeout logic, failure handling | Verified by the 609 deterministic tests (latest run: all passed), using mocked clients and fake time |
 | Behaviour against the real OpenAI API under rate limits, outages and slow responses | **Not tested**: no live calls were made. The error classes and headers are taken from the installed SDK's source, and the refusal response shape and token-usage fields from its types |
 | Token usage totals | Logged usage is what returned responses report; failed attempts report none, so it is not the total billed |
 | TypeScript strictness of backend and `eval/` | `npm run typecheck` passes |
 | Frontend lints and builds | `npm run lint` and `npm run build` pass in `frontend/` |
-| `npm audit` (both packages, including production-only) | No findings at the last check; re-run before publishing |
+| `npm audit` (both packages, including production-only) | No findings on 2026-12-03, after the `cross-spawn` lockfile fix in `frontend/`; re-run before publishing |
+| RAG pipeline logic, pruning guards, provenance, disabled and fail-closed behaviour | Verified by deterministic tests with fakes |
+| PostgreSQL store and search | 7 of 7 integration tests passed on 2026-12-03; pruning is not covered by them |
+| RAG retrieval and answer quality, relevance gate, citation display in the frontend | **Not measured or checked**; see [deferred](#deferred-to-final-evaluation) |
 | FAQ routing accuracy and false-positive rate with the current catalog | **Not measured** (paid eval not run) |
 | Interpreter behaviour, amount extraction and injection resistance with the real model | **Not measured** |
 | Frontend behaviour | No automated frontend tests. The layout was checked by hand in a browser before the Phase 3 refactoring; after it, only lint and build were run. At phone width the header title wraps to two lines |

@@ -4,11 +4,11 @@
  * transports and validates the response shape.
  */
 
-import type { AccountStatus, ChatApiResponse as SharedChatApiResponse } from '../../src/contract/chatApi'
+import type { AccountStatus, Citation, ChatApiResponse as SharedChatApiResponse } from '../../src/contract/chatApi'
 
 // The wire types come from the backend contract (src/contract/chatApi.ts), the
 // single source of truth. Type-only import: nothing of it ends up in the bundle.
-export type { AccountStatus }
+export type { AccountStatus, Citation }
 
 export type ChatResponseType = SharedChatApiResponse['type']
 
@@ -21,6 +21,8 @@ export type ChatApiResponse = {
   readonly conversationId: SharedChatApiResponse['conversationId']
   readonly type: ChatResponseType | (string & {})
   readonly reply: SharedChatApiResponse['reply']
+  /** Sources of a `knowledge` answer. */
+  readonly citations?: readonly Citation[]
   /** Present only when the backend changes the verification status. */
   readonly account?: AccountStatus
 }
@@ -49,6 +51,33 @@ function parseAccount(value: unknown): AccountStatus | undefined {
   throw new ChatApiError('Invalid account status')
 }
 
+const SOURCE_TYPES: readonly string[] = ['markdown', 'json', 'pdf'] satisfies Citation['sourceType'][]
+
+const isOptional = (value: unknown, type: 'string' | 'number'): boolean =>
+  value === undefined || typeof value === type
+
+function isCitation(value: unknown): value is Citation {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.sourceId === 'string' &&
+    typeof value.sourceType === 'string' &&
+    SOURCE_TYPES.includes(value.sourceType) &&
+    typeof value.chunkIndex === 'number' &&
+    isOptional(value.section, 'string') &&
+    isOptional(value.entryId, 'string') &&
+    isOptional(value.page, 'number')
+  )
+}
+
+/** A knowledge answer is only shown together with its sources. */
+function parseCitations(value: unknown): readonly Citation[] {
+  if (!Array.isArray(value) || value.length === 0 || !value.every(isCitation)) {
+    throw new ChatApiError('Invalid citations')
+  }
+  return value
+}
+
 function parseChatResponse(value: unknown): ChatApiResponse {
   if (
     !isRecord(value) ||
@@ -62,6 +91,7 @@ function parseChatResponse(value: unknown): ChatApiResponse {
     conversationId: value.conversationId,
     type: value.type,
     reply: value.reply,
+    citations: value.type === 'knowledge' ? parseCitations(value.citations) : undefined,
     account: parseAccount(value.account),
   }
 }

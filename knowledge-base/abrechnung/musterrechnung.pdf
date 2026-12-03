@@ -1,0 +1,84 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 1221 >>
+stream
+BT 15 TL 56 790 Td
+/F1 11 Tf (Richtlinie (fiktiv): Musterrechnung zum Verständnis) Tj T*
+/F1 11 Tf (Erfundenes Beispiel des Demo-Versorgers ohne Bezug zu realen Personen. Tarif: Strom) Tj T*
+/F1 11 Tf (Flex.) Tj T*
+/F1 11 Tf (Abrechnungszeitraum: 01.01. bis 31.12.2026.) Tj T*
+/F1 11 Tf () Tj T*
+/F2 10 Tf (Zählerstand Anfang           14.210 kWh   Ablesung) Tj T*
+/F2 10 Tf (Zählerstand Ende             17.010 kWh   Selbstablesung) Tj T*
+/F2 10 Tf (Verbrauch                     2.800 kWh) Tj T*
+/F2 10 Tf () Tj T*
+/F2 10 Tf (Arbeitspreis  2.800 x 33,40 ct               935,20 EUR) Tj T*
+/F2 10 Tf (Grundpreis    12 x 12,50 EUR                 150,00 EUR) Tj T*
+/F2 10 Tf (Rechnungsbetrag brutto                     1.085,20 EUR) Tj T*
+/F2 10 Tf (  davon netto                                911,93 EUR) Tj T*
+/F2 10 Tf (  davon Umsatzsteuer 19 %                    173,27 EUR) Tj T*
+/F2 10 Tf (Gezahlte Abschläge  12 x 85,00 EUR         1.020,00 EUR) Tj T*
+/F2 10 Tf (Nachzahlung                                   65,20 EUR) Tj T*
+/F1 11 Tf () Tj T*
+/F1 11 Tf (Die Nachzahlung ist innerhalb von 21 Tagen nach Zugang der Rechnung fällig. Ein Guthaben) Tj T*
+/F1 11 Tf (würde innerhalb von 14 Tagen erstattet.) Tj T*
+ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >>
+endobj
+8 0 obj
+<< /Length 1110 >>
+stream
+BT 15 TL 56 790 Td
+/F1 11 Tf (Richtlinie (fiktiv): Erläuterungen zur Musterrechnung) Tj T*
+/F1 11 Tf () Tj T*
+/F1 11 Tf (Neuer Abschlag: 1.085,20 Euro geteilt durch zwölf ergibt 90,43 Euro. Der Demo-Versorger) Tj T*
+/F1 11 Tf (rundet auf volle Euro auf und schlägt 91,00 Euro vor. Das sind rund 7 Prozent mehr als) Tj T*
+/F1 11 Tf (bisher.) Tj T*
+/F1 11 Tf () Tj T*
+/F1 11 Tf (Eine reale Rechnung enthält zusätzlich alle gesetzlichen Pflichtangaben, zum Beispiel) Tj T*
+/F1 11 Tf (die) Tj T*
+/F1 11 Tf (gesondert ausgewiesenen Netzentgelte, Steuern und Umlagen, die Stromkennzeichnung, die) Tj T*
+/F1 11 Tf (Verbrauchsvergleiche als Grafik, Kündigungsangaben und die Hinweise zur Schlichtung.) Tj T*
+/F1 11 Tf (Diese) Tj T*
+/F1 11 Tf (Angaben fehlen in dem verkürzten Beispiel.) Tj T*
+/F1 11 Tf () Tj T*
+/F1 11 Tf (Prüfschritte: Stimmt die Zählernummer? Passt der Endstand zum Gerät? Ist ein Wert als) Tj T*
+/F1 11 Tf (geschätzt gekennzeichnet? Sind alle gezahlten Abschläge berücksichtigt? Lag eine) Tj T*
+/F1 11 Tf (Preisänderung im Zeitraum, müssen die Verbrauchsanteile getrennt ausgewiesen sein.) Tj T*
+ET
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000218 00000 n 
+0000000313 00000 n 
+0000000449 00000 n 
+0000001722 00000 n 
+0000001858 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+3020
+%%EOF

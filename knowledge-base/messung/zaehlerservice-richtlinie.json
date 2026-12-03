@@ -1,0 +1,9 @@
+{
+  "title": "Richtlinie (fiktiv): Service rund um den Zähler",
+  "entries": [
+    { "id": "uebermittlung", "title": "Zählerstand übermitteln", "text": "Fiktive Regel: Zählerstände werden online im Kundenportal oder telefonisch angenommen. Benötigt werden Zählernummer, Ablesedatum und alle Vorkommastellen. Bei Zählern mit zwei Registern, etwa Hoch- und Niedertarif, sind beide Werte mit Registerkennung anzugeben." },
+    { "id": "plausibilitaet", "title": "Auffällige Zählerstände", "text": "Fiktive Regel: Liegt ein Wert unter dem letzten Stand oder weicht der errechnete Verbrauch um mehr als die Hälfte vom Vorzeitraum ab, wird um Kontrolle oder ein Foto gebeten. Der Wert wird nicht ohne Rückmeldung verworfen." },
+    { "id": "zaehlerwechsel", "title": "Zählerwechsel", "text": "Fiktive Regel: Den Wechsel plant und führt der Messstellenbetreiber durch, nicht der Demo-Versorger. Der Kunde sollte End- und Anfangsstand fotografieren. Beide Stände erscheinen in der folgenden Abrechnung getrennt." },
+    { "id": "befund", "title": "Zweifel an der Messung", "text": "Fiktive Regel: Wer eine Befundprüfung wünscht, kann sie beim Demo-Versorger in Textform beantragen. Vorab wird über das Kostenrisiko informiert; es richtet sich nach der gesetzlichen Regel zu Verkehrsfehlergrenzen." }
+  ]
+}

@@ -6,7 +6,7 @@ What the demo enforces, how it is tested, and what it deliberately does not do. 
 
 Model output is an untrusted proposal. Code decides.
 
-- **No interpretation can authorize anything.** The entry router can return an intent, a FAQ id and a candidate amount. The workflow interpreter can return `SLOT_VALUES`, `FAQ`, `CANCEL`, `UNSUPPORTED` or `UNCLEAR`. None of these can authenticate, approve, execute or change an amount limit. Cancelling, which has no side effect, is the only transition model output can trigger directly.
+- **No interpretation can authorize anything.** The entry router can return an intent, a FAQ id and a candidate amount. The workflow interpreter can return `SLOT_VALUES`, `FAQ`, `DOCUMENT_QUESTION`, `CANCEL`, `GENERAL`, `UNSUPPORTED` or `UNCLEAR`. None of these can authenticate, approve, execute or change an amount limit. Cancelling, which has no side effect, is the only transition model output can trigger directly.
 - **Proposed values must appear in the message.** An amount or credential from the model is used only if it appears literally in the current message, and it then passes the same validation as parser values. A callback topic or window must be named in the message as well (an enum only limits what the model may propose). Values from the conversation history are never accepted: the history is digit-masked.
 - **Inconsistent output fails closed.** A FAQ intent without a FAQ id becomes `UNSUPPORTED`, and `SLOT_VALUES` without a value becomes `UNCLEAR`.
 - **Failures do not change state.** A failed turn stores nothing: state and history stay as they were, so the customer can resend. Transient LLM failures return a fixed "try again" message (HTTP 503), all others a generic error (HTTP 500); neither contains upstream details.
@@ -29,6 +29,20 @@ Everything that leaves the process for the generator is sanitized first (`src/co
 - **The summary** is built by a separate summarizer call from already redacted text. Its output is redacted, checked by the same output guard as generated answers and cut to 600 characters before it is stored. It is untrusted context for the generator only: the router, interpreter, parsers, authentication and workflow execution never receive it, and a hostile stored summary cannot authenticate or change state (tested over HTTP). Stored memory is never truncated by selection or budgets.
 - **Isolation:** the context holds general turns only, never workflow turns. It is in memory and is lost with the conversation. The system never adds customer data.
 - **Residual risk:** a short unlabelled number in a general message is not recognised as an identifier, and free text such as a name or address is not redacted. An injected instruction can be carried into the summary and persist beyond the 6-message window; the output guard and the fact that a reply cannot trigger anything bound the damage. The injection tests use fakes, so how the real model reacts to injected text, or how the real summarizer behaves, is not measured.
+
+## Document answering (RAG)
+
+Disabled by default, and **fail-closed**: with `RAG_ENABLED=true` the server does not start, because no evaluated relevance gate exists. The controls below are tested with fakes ([pipeline](rag.md)).
+
+- **No authority.** Retrieval and generation see no workflow state or customer records, collect nothing and execute nothing. A document turn returns the workflow state unchanged.
+- **Question.** Identifiers, labelled passwords, IBANs, e-mail addresses and credentials the workflow holds are removed before the question is embedded, searched or sent to the generator. A short unlabelled number or a name is not recognised.
+- **Retrieved text is data.** It travels only in the model input, never in the instructions. This does not guarantee that a model ignores injected text; that is unmeasured.
+- **Nothing ungated.** Without evidence that passes the gate there is no model answer. A failing gate or retrieval yields a fixed reply or fails the turn, never a partial answer.
+- **Citations are checked in code.** Only ids that were supplied are accepted, and file and location are built from the stored chunk. This does not prove that each statement follows from them.
+- **Output.** An answer that asks for credentials is replaced by a fixed reply. Answers relying on fictional company rules or time-limited statements get a notice appended by code.
+- **Logs** contain counts, outcomes, categories and timings; no question, passage or answer. The database URL is never logged.
+- **Database.** Parameterized queries; the local container publishes on `127.0.0.1` only and needs a password. Anyone who can write to the database or the knowledge base can influence answers: both are trusted content.
+- **Deletion.** Ingestion keeps rows of removed files unless `--prune` is given, and refuses to prune when the load looks incomplete ([pruning](rag.md#ingestion-and-pruning)).
 
 ## Authentication
 
@@ -57,7 +71,7 @@ Logs are one JSON line per event, restricted to primitive values (`src/observabi
 
 ## Data
 
-All customers, identifiers, postal codes, amounts, FAQ texts and policies are invented for this project. Do not enter real personal data. The message text is sent to the OpenAI API when an LLM component runs. The general conversation component gets context-aware redaction (above); the router and interpreter get the raw current message and the history, which is redacted like the general context (identifiers, labelled passwords, IBANs, e-mail addresses) and has all remaining digits masked.
+All customers, identifiers, postal codes, amounts, FAQ texts and policies are invented for this project. Do not enter real personal data. The message text is sent to the OpenAI API when an LLM component runs. The general conversation component gets context-aware redaction (above); the router and interpreter get the raw current message and the history, which is redacted like the general context (identifiers, labelled passwords, IBANs, e-mail addresses) and has all remaining digits masked. Ingestion sends the knowledge-base text to the OpenAI embeddings API.
 
 ## Not implemented
 
@@ -73,4 +87,4 @@ All customers, identifiers, postal codes, amounts, FAQ texts and policies are in
 
 ## Dependencies
 
-`npm audit` reported no vulnerabilities for either package (including production-only) at the last verification. Re-run it before publishing; advisories change.
+`npm audit` reported no vulnerabilities for either package (including production-only) on 2026-12-03, with the RAG dependencies (`pg`, `@langchain/core`, `@langchain/textsplitters`, `pdf-parse`) installed. A critical advisory for `cross-spawn` ([GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m), a development dependency of the frontend's `eslint`) was fixed that day by updating it from 7.0.6 to 7.1.2 in the lockfile. Re-run the audit before publishing; advisories change.

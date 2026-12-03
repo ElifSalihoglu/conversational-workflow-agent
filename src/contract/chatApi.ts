@@ -24,6 +24,18 @@ export type AccountStatus =
   | { readonly verified: false }
   | { readonly verified: true; readonly kundennummer: string; readonly abschlag: number };
 
+/** A document passage an answer cites. Built by the server from the stored chunk, never from model output. */
+export type Citation = {
+  /** Id under which the passage was given to the model, valid for this answer only. */
+  readonly id: string;
+  readonly sourceId: string;
+  readonly sourceType: "markdown" | "json" | "pdf";
+  readonly chunkIndex: number;
+  readonly section?: string;
+  readonly entryId?: string;
+  readonly page?: number;
+};
+
 /**
  * Business-level chat result returned to the client. Each `type` carries
  * only the fields that make sense for it. Never contains customer data,
@@ -32,6 +44,8 @@ export type AccountStatus =
 export type ChatResponse =
   | { readonly type: "faq"; readonly reply: string; readonly faqId: FaqId }
   | { readonly type: "fallback"; readonly reply: string }
+  /** Generated from retrieved documents only; always has at least one citation. */
+  | { readonly type: "knowledge"; readonly reply: string; readonly citations: readonly Citation[] }
   | { readonly type: "small_talk"; readonly reply: string; readonly category: SmallTalkCategory }
   /** Generated reply to casual conversation or a general knowledge question. Never provider or account facts. */
   | { readonly type: "general"; readonly reply: string }

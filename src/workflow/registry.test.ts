@@ -11,7 +11,7 @@ import { handlerFor, handlerForIntent, type WorkflowRegistry } from "./registry"
 // Dispatch itself (start, continue, remind, log fields) is covered by the existing
 // chat, workflow and server tests, which now run through the registry.
 
-const CORE_INTENTS = ["FAQ", "GENERAL", "UNSUPPORTED", "UNCLEAR"];
+const CORE_INTENTS = ["FAQ", "DOCUMENT_QUESTION", "GENERAL", "UNSUPPORTED", "UNCLEAR"];
 
 describe("workflow registry", () => {
   const registry = createWorkflowRegistry({ abschlag: createInMemoryAbschlagService(), callback: createInMemoryCallbackService() });

@@ -1,0 +1,10 @@
+{
+  "title": "Richtlinie (fiktiv): Lastschrift, Mahnung und Ratenzahlung",
+  "entries": [
+    { "id": "lastschrift", "title": "SEPA-Lastschrift einrichten", "text": "Fiktive Regel: Das Lastschriftmandat wird im Kundenportal oder in Textform erteilt. Abschläge werden zum ersten Bankarbeitstag eines Monats eingezogen. Eine Mandatsänderung muss zehn Tage vor dem nächsten Einzug vorliegen. Alternativ ist Überweisung möglich; bar kann nicht gezahlt werden." },
+    { "id": "ruecklastschrift", "title": "Rücklastschrift", "text": "Fiktive Regel: Scheitert ein Einzug, informiert der Demo-Versorger und bittet um Überweisung. Weiterberechnet werden nur die tatsächlich angefallenen Bankkosten. Nach zwei Rücklastschriften in Folge kann das Mandat pausiert werden; der Kunde überweist dann selbst." },
+    { "id": "mahnung", "title": "Erinnerung und Mahnung", "text": "Fiktive Regel: Eine erste Zahlungserinnerung ist kostenfrei. Für jede weitere Mahnung wird eine Pauschale von 1,80 Euro berechnet; der Nachweis geringerer Kosten und die Berechnungsgrundlage können verlangt werden. Eine Sperrung wird nur unter den gesetzlichen Voraussetzungen angedroht." },
+    { "id": "raten", "title": "Ratenzahlung bei Nachzahlungen", "text": "Fiktive Regel: Für Nachzahlungen kann vor Fälligkeit eine zinsfreie Zahlung in drei bis zwölf Monatsraten vereinbart werden, wenn der Betrag mindestens 100 Euro beträgt. Die laufenden Abschläge sind weiter zu zahlen. Droht in der Grundversorgung eine Sperrung, gelten stattdessen die gesetzlichen Regeln zur Abwendungsvereinbarung mit deren Laufzeiten." },
+    { "id": "guthaben", "title": "Auszahlung eines Guthabens", "text": "Fiktive Regel: Guthaben aus der Jahresrechnung werden innerhalb von 14 Tagen auf das hinterlegte Konto erstattet. Fehlt eine Bankverbindung, fordert der Demo-Versorger sie über das Kundenportal an und verrechnet das Guthaben andernfalls vollständig mit dem nächsten Abschlag." }
+  ]
+}
