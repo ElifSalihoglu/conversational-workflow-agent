@@ -67,6 +67,32 @@ export type ChatResponse =
   | { readonly type: "callback_scheduled"; readonly reply: string }
   | { readonly type: "workflow_cancelled"; readonly reply: string };
 
+/** Error codes a client can act on; other errors carry only a message. */
+export type ChatErrorCode =
+  /** Another turn of this conversation is still running (HTTP 409); nothing was read, changed or executed. */
+  | "conversation_busy"
+  /** HTTP 429: too many requests from this client; see Retry-After. */
+  | "rate_limited"
+  /** HTTP 429: too many turns are running; see Retry-After. */
+  | "server_busy"
+  /** HTTP 429: too many failed authentications from this client; nothing was saved or executed. */
+  | "auth_throttled";
+
+export type ChatApiErrorBody = { readonly error: string; readonly code?: ChatErrorCode };
+
+/**
+ * One line of a streamed response (`Accept: application/x-ndjson`). The server
+ * streams only while it generates an answer; every other turn gets the plain
+ * JSON body or error, as without the header.
+ */
+export type ChatStreamEvent =
+  /** The checked answer so far; replaces any earlier draft. Not the result. */
+  | { readonly event: "draft"; readonly text: string }
+  /** The result of the turn; replaces the draft. */
+  | { readonly event: "final"; readonly response: ChatApiResponse }
+  /** The turn failed after streaming had begun; the draft is void. */
+  | ({ readonly event: "error" } & ChatApiErrorBody);
+
 /**
  * Body of a successful response: the server-issued conversation id and the
  * business-level result, plus the verification status on turns that change it.

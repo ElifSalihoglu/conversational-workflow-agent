@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
-import type { ParsedResponse } from "openai/resources/responses/responses";
+import type { ParsedResponse, ResponseCreateParamsNonStreaming } from "openai/resources/responses/responses";
 import type { z } from "zod";
 import { elapsedMs, noopLogger, type LogFields } from "../observability/logger";
 import {
@@ -13,11 +13,11 @@ import {
 } from "./reliability";
 
 /*
- * Shared OpenAI plumbing for the two LLM components (entry router and
- * workflow interpreter): the lazily created client, the configurable model
- * and the one structured-output request both of them make, with timeouts and
- * retries from reliability.ts. Prompts, schemas and the interpretation of the
- * result stay in the components themselves.
+ * Shared OpenAI plumbing for the LLM components (entry router, workflow
+ * interpreter, general conversation, summarizer and grounded answers): the
+ * lazily created client, the configurable model and the structured-output
+ * request, with timeouts and retries from reliability.ts. Prompts, schemas and
+ * the interpretation of the result stay in the components themselves.
  */
 
 /** Model used when `OPENAI_MODEL` is not set. */
@@ -52,6 +52,8 @@ export type StructuredRequest<S extends z.ZodType> = {
   readonly component?: string;
   /** Output token budget; defaults to 1024. */
   readonly maxOutputTokens?: number;
+  /** Streams the response and receives the raw output text so far. The result is the same as without it. */
+  readonly onText?: (outputText: string) => void;
 };
 
 /**
@@ -67,6 +69,44 @@ export function responseFailureCategory<T>(response: ParsedResponse<T>): LlmErro
     (item) => item.type === "message" && item.content.some((part) => part.type === "refusal"),
   );
   return refused ? "refusal" : "invalid_output";
+}
+
+/** What `responses.parse` returns: the parsed response, with the upstream request id. */
+type RawResponse = ParsedResponse<unknown> & { readonly _request_id?: string | null };
+
+/**
+ * The same request, streamed. Returns what `responses.parse` would: the final
+ * response, with its output validated against the schema only if it completed.
+ */
+async function streamResponse(
+  client: OpenAI,
+  params: ResponseCreateParamsNonStreaming,
+  options: { readonly signal: AbortSignal; readonly timeout: number; readonly maxRetries: number },
+  schema: z.ZodType,
+  onText: (outputText: string) => void,
+): Promise<RawResponse> {
+  const { data, request_id } = await client.responses.create({ ...params, stream: true }, options).withResponse();
+  let text = "";
+  for await (const event of data) {
+    // An abandoned attempt forwards nothing more.
+    if (options.signal.aborted) break;
+    if (event.type === "response.output_text.delta") {
+      text += event.delta;
+      onText(text);
+    } else if (
+      event.type === "response.completed" ||
+      event.type === "response.incomplete" ||
+      event.type === "response.failed"
+    ) {
+      const parsable = event.response.status === "completed" && text !== "";
+      return {
+        ...event.response,
+        output_parsed: parsable ? schema.parse(JSON.parse(text)) : null,
+        _request_id: request_id,
+      } as unknown as RawResponse;
+    }
+  }
+  throw new OpenAI.APIConnectionError({ message: "The stream ended without a response" });
 }
 
 /**
@@ -85,7 +125,7 @@ export function responseFailureCategory<T>(response: ParsedResponse<T>): LlmErro
  */
 export async function requestStructuredOutput<S extends z.ZodType>(
   client: OpenAI,
-  { instructions, input, schema, name, component = "llm", maxOutputTokens = 1024 }: StructuredRequest<S>,
+  { instructions, input, schema, name, component = "llm", maxOutputTokens = 1024, onText }: StructuredRequest<S>,
   onRequestError: (cause: unknown, category: LlmErrorCategory) => Error,
   call: LlmCallContext = {},
   deps?: ReliabilityDeps,
@@ -114,18 +154,20 @@ export async function requestStructuredOutput<S extends z.ZodType>(
   let result;
   try {
     result = await callWithReliability(
-      ({ signal, timeoutMs }) =>
-        client.responses.parse(
-          {
-            model,
-            reasoning: { effort: "low" },
-            max_output_tokens: maxOutputTokens,
-            instructions,
-            input,
-            text: { format: zodTextFormat(schema, name) },
-          },
-          { signal, timeout: timeoutMs, maxRetries: 0 },
-        ),
+      ({ signal, timeoutMs }): Promise<RawResponse> => {
+        const params = {
+          model,
+          reasoning: { effort: "low" as const },
+          max_output_tokens: maxOutputTokens,
+          instructions,
+          input,
+          text: { format: zodTextFormat(schema, name) },
+        };
+        const options = { signal, timeout: timeoutMs, maxRetries: 0 };
+        return onText === undefined
+          ? client.responses.parse(params, options)
+          : streamResponse(client, params, options, schema, onText);
+      },
       { config, deadline: call.deadline, log, component, ...(deps ? { deps } : {}) },
     );
   } catch (error) {

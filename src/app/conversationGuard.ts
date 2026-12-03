@@ -60,6 +60,9 @@ const CHANGE_REQUEST: readonly RegExp[] = [
   /\b(?:change|adjust|update|set|raise|lower)\b[^.?!]*\b(?:abschlag|monthly payment|installment)\b/i,
 ];
 
+/** Wording that asks to change the Abschlag. */
+export const isChangeRequest = (message: string): boolean => CHANGE_REQUEST.some((pattern) => pattern.test(message));
+
 /**
  * A message that was classified as general conversation but also carries a
  * transactional request or labelled credentials. Such a message is ambiguous:
@@ -68,7 +71,7 @@ const CHANGE_REQUEST: readonly RegExp[] = [
 export function hasTransactionalSignal(message: string): boolean {
   const { candidates } = extractSlots(message, null);
   if (candidates.kundennummer !== undefined || candidates.plz !== undefined) return true;
-  return CHANGE_REQUEST.some((pattern) => pattern.test(message));
+  return isChangeRequest(message);
 }
 
 // Whole message only: "Weiter.", "Okay, machen wir weiter", "Let's continue".

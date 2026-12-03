@@ -1,11 +1,11 @@
 import type { Citation } from '../api'
-import { formatSource } from '../format'
+import { formatSourceDetail, formatSourceTitle } from '../format'
 
 type ChatMessageProps = {
   readonly role: 'user' | 'assistant'
   readonly text: string
   readonly citations?: readonly Citation[]
-  readonly tone?: 'error' | 'loading'
+  readonly tone?: 'error' | 'notice'
 }
 
 export function ChatMessage({ role, text, citations, tone }: ChatMessageProps) {
@@ -20,10 +20,16 @@ export function ChatMessage({ role, text, citations, tone }: ChatMessageProps) {
         <p>{text}</p>
         {citations && (
           <div className="message__sources">
-            <span>Quellen:</span>
+            <span>{citations.length === 1 ? 'Quelle' : `Quellen (${citations.length})`}</span>
             <ul>
               {citations.map((citation) => (
-                <li key={citation.id}>{formatSource(citation)}</li>
+                <li key={citation.id}>
+                  <span className="source__id">{citation.id}</span>
+                  <span>
+                    <span className="source__title">{formatSourceTitle(citation)}</span>
+                    <span className="source__detail">{formatSourceDetail(citation)}</span>
+                  </span>
+                </li>
               ))}
             </ul>
           </div>

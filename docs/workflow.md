@@ -99,7 +99,7 @@ An allowed change applies from the following month, so it is **scheduled** in `A
 
 ## Idempotency
 
-Each workflow gets one `operationId` when it starts. State is saved only after a successful turn, so a retried final turn reuses the ID and `AbschlagService` applies the change once. Reusing an ID for a different request is rejected (`IdempotencyConflictError`). In the demo, the idempotency records are in memory (see [limitations](architecture.md#known-limitations)).
+Each workflow gets one `operationId` when it starts. State is saved only after a successful turn, so a retried final turn reuses the ID and `AbschlagService` applies the change once. Reusing an ID for a different request is rejected (`IdempotencyConflictError`). Without a database the idempotency records are in memory; with one they are written together with the effect ([persistence](architecture.md#persistence)).
 
 ## Second workflow: schedule a callback
 
@@ -116,7 +116,7 @@ Agent:    Ihr Rückruf zum Thema Tarif ist für nachmittags vorgemerkt. Wir meld
 
 - **Slots:** topic (Abschlag, Rechnung or Tarif) and time window (vormittags or nachmittags), then Kundennummer and PLZ. Topic and window are matched by keyword at the start of a word ("Abschlags", "am Vormittag"). Two different topics in one message are ambiguous and go to the interpreter. A question that mentions a topic ("Was kostet der Tarif?") does not set it.
 - **Interpreter:** its own spec (`callbackInterpreter.ts`) with `topic` and `window` as enum fields. A value the model proposes is used only if the message itself names it, and never from a question.
-- **Execution:** after authentication, with topic and window present and no hold, `CallbackService.scheduleCallback` registers one callback per `operationId`; the response type is `callback_scheduled`. The service is in memory (see [limitations](architecture.md#known-limitations)).
+- **Execution:** after authentication, with topic and window present and no hold, `CallbackService.scheduleCallback` registers one callback per `operationId`; the response type is `callback_scheduled`. It is recorded in memory or in PostgreSQL ([persistence](architecture.md#persistence)) and not sent anywhere.
 - **Hold:** "bitte noch warten" holds it; "jetzt ausführen" releases it.
 
 ## Adding a workflow

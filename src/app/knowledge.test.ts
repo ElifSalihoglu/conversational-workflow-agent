@@ -274,6 +274,7 @@ describe("chat API", () => {
     const send = () =>
       fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/chat`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: QUESTION }),
       });
     try {

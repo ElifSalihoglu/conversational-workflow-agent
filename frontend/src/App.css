@@ -255,8 +255,39 @@
 }
 
 .message__sources ul {
-  margin: 2px 0 0;
-  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  /* Source entries are laid out by the elements, not by the answer's line breaks. */
+  white-space: normal;
+}
+
+.message__sources li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.source__id {
+  flex-shrink: 0;
+  padding: 0 7px;
+  font-size: 0.85em;
+  font-weight: 600;
+  color: var(--primary);
+  border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent);
+  border-radius: var(--radius-pill);
+}
+
+.source__title,
+.source__detail {
+  display: block;
+}
+
+.source__title {
+  color: var(--text);
 }
 
 .message--user .message__bubble {
@@ -272,8 +303,74 @@
 }
 
 .message--loading .message__bubble {
+  padding-block: 14px;
+}
+
+.typing {
+  display: flex;
+  gap: 5px;
+}
+
+.typing span {
+  width: 7px;
+  height: 7px;
+  background: var(--muted);
+  border-radius: var(--radius-pill);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.typing span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.typing span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+.message__cursor {
+  display: inline-block;
+  width: 7px;
+  height: 1em;
+  margin-left: 4px;
+  vertical-align: text-bottom;
+  background: var(--primary);
+  animation: pulse 1s ease-in-out infinite;
+}
+
+.message__bubble .message__status {
+  margin-top: 6px;
+  font-size: 0.8em;
   color: var(--muted);
-  font-style: italic;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .typing span,
+  .message__cursor {
+    animation: none;
+  }
+}
+
+.message--notice {
+  justify-content: center;
+}
+
+.message--notice .message__bubble {
+  max-width: min(90%, 560px);
+  font-size: 0.875rem;
+  color: var(--text);
+  background: color-mix(in srgb, var(--primary) 6%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--primary) 20%, transparent);
+  border-radius: var(--radius-md);
 }
 
 .message--error .message__bubble {

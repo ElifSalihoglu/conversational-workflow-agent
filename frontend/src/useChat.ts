@@ -1,8 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { sendChatMessage, type AccountStatus, type ChatApiResponse } from './api'
+import { SESSION_EXPIRED_NOTICE, errorText, sessionLost } from './notices'
 import type { ChatItem } from './types'
-
-const ERROR_TEXT = 'Es ist ein Fehler aufgetreten. Bitte versuchen Sie es später erneut.'
 
 /**
  * Presentation mapping only: which component shows a backend result.
@@ -25,6 +24,8 @@ export function useChat() {
   const [items, setItems] = useState<readonly ChatItem[]>([])
   const [account, setAccount] = useState<AccountStatus>({ verified: false })
   const [busy, setBusy] = useState(false)
+  // Preview of the answer being generated; never part of the timeline.
+  const [draft, setDraft] = useState<string | null>(null)
   // Issued by the backend; sent back so multi-turn workflows keep their state.
   const conversationId = useRef<string | null>(null)
   const inFlight = useRef(false)
@@ -39,23 +40,29 @@ export function useChat() {
     setItems((current) => [...current, { id: newId(), kind: 'message', role: 'user', text }])
 
     try {
-      const response = await sendChatMessage(text, conversationId.current)
+      const sentId = conversationId.current
+      const response = await sendChatMessage(text, sentId, setDraft)
       conversationId.current = response.conversationId
       // The card changes only when the backend reports a new status.
       if (response.account !== undefined) {
         setAccount(response.account)
       }
-      setItems((current) => [...current, toChatItem(response, newId())])
-    } catch {
+      const added: ChatItem[] = sessionLost(sentId, response.conversationId)
+        ? [{ id: newId(), kind: 'message', role: 'assistant', text: SESSION_EXPIRED_NOTICE, tone: 'notice' }]
+        : []
+      added.push(toChatItem(response, newId()))
+      setItems((current) => [...current, ...added])
+    } catch (error) {
       setItems((current) => [
         ...current,
-        { id: newId(), kind: 'message', role: 'assistant', text: ERROR_TEXT, tone: 'error' },
+        { id: newId(), kind: 'message', role: 'assistant', text: errorText(error), tone: 'error' },
       ])
     } finally {
+      setDraft(null)
       inFlight.current = false
       setBusy(false)
     }
   }, [])
 
-  return { items, account, busy, send }
+  return { items, account, busy, draft, send }
 }

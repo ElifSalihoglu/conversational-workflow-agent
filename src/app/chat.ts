@@ -7,6 +7,7 @@ import type { WorkflowInterpreter } from "../llm/workflowInterpreter";
 import { createTurnContext, type LlmCallContext } from "../llm/reliability";
 import { elapsedMs, noopLogger, type EventLogger } from "../observability/logger";
 import type { DocumentAnswerer } from "../rag/runtime";
+import type { AuthThrottle } from "../workflow/credentials";
 import { handlerFor, handlerForIntent, type WorkflowRegistry } from "../workflow/registry";
 import type { ChatTurn, WorkflowRuntime } from "../workflow/types";
 import { createWorkflowRegistry, type WorkflowServices } from "./workflows";
@@ -20,7 +21,6 @@ import { answerGeneral } from "./generalConversation";
 import { createKnowledgeService } from "./knowledgeService";
 import { WORKFLOW_MESSAGES } from "./workflowMessages";
 
-export type { AccountStatus, ChatResponse } from "../contract/chatApi";
 export type { ChatTurn } from "../workflow/types";
 
 /**
@@ -40,10 +40,18 @@ export type ChatDependencies = WorkflowServices & {
   readonly interpret?: WorkflowInterpreter;
   /** Optional general conversation generator; without it general questions get the fixed fallback. */
   readonly converse?: ConversationGenerator;
+  /** Limits failed authentications across conversations; the server supplies one per client. */
+  readonly authThrottle?: AuthThrottle;
   /** Document answering (RAG); without it document questions get the fixed fallback. */
   readonly documents?: DocumentAnswerer;
   /** The turn's logger and shared deadline; created here when the caller does not need it (see createTurnContext). */
   readonly llm?: LlmCallContext;
+  /**
+   * Receives previews of generated answers (general and document questions) while
+   * they are written. Workflow replies are never previewed; the returned response
+   * is authoritative.
+   */
+  readonly onDraft?: (text: string) => void;
   /** Generates the operationId for a new workflow; injectable for tests. */
   readonly newOperationId?: () => string;
   readonly log?: EventLogger;
@@ -77,7 +85,7 @@ export async function handleChatMessage(
   deps: ChatDependencies,
   context: SelectedContext = NO_CONTEXT,
 ): Promise<ChatTurn> {
-  const { route, interpret, converse, newOperationId = randomUUID, log = noopLogger } = deps;
+  const { route, interpret, converse, onDraft, newOperationId = randomUUID, log = noopLogger } = deps;
   const workflows = deps.workflows ?? createWorkflowRegistry(deps);
   // One logger and one time budget for every LLM call of this turn (router, then interpreter).
   const llm = deps.llm ?? createTurnContext(log);
@@ -86,10 +94,12 @@ export async function handleChatMessage(
     log,
     llm,
     knowledge,
+    ...(deps.authThrottle ? { authThrottle: deps.authThrottle } : {}),
     chatContext: context.generator,
     chatSummary: context.summary,
     ...(interpret ? { interpret } : {}),
     ...(converse ? { converse } : {}),
+    ...(onDraft ? { onDraft } : {}),
   };
   // Exact whole-message match only; mixed messages continue below unchanged.
   const smallTalk = detectSmallTalk(message);
@@ -132,7 +142,7 @@ export async function handleChatMessage(
         return { response: { type: "clarification", reply: WORKFLOW_MESSAGES.mixedIntentIdle }, state: IDLE };
       }
       return {
-        response: await knowledge.document(message, { log, llm, declineReply: FAQ_FALLBACK_MESSAGE }),
+        response: await knowledge.document(message, { log, llm, declineReply: FAQ_FALLBACK_MESSAGE, onDraft }),
         state: IDLE,
       };
     }
@@ -149,6 +159,7 @@ export async function handleChatMessage(
         llm,
         declineReply: FAQ_FALLBACK_MESSAGE,
         unavailableReply: WORKFLOW_MESSAGES.generalUnavailable,
+        onDraft,
       });
       return {
         response: general.response,

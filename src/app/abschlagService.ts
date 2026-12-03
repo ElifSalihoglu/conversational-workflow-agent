@@ -9,9 +9,8 @@
  * same operationId returns the stored result without a second effect.
  * Reusing an operationId for a different request is rejected.
  *
- * Demo simplification: effects and idempotency records live in memory.
- * Production needs durable storage with a unique constraint on operationId
- * written in the same transaction as the change.
+ * This implementation keeps effects and idempotency records in memory, for
+ * tests and runs without a database; db/services.ts is the durable one.
  */
 
 export type AbschlagOperationInput = {
@@ -41,6 +40,8 @@ export type AbschlagService = {
   requestEmployeeCallback(input: AbschlagOperationInput): Promise<AbschlagOperationResult>;
   /** Amount scheduled for next month, or null if no change is pending. */
   getScheduledAbschlag(customerId: string): Promise<number | null>;
+  /** The result of an applied operation, or null if this id has had no effect. */
+  findOperation(operationId: string): Promise<AbschlagOperationResult | null>;
 };
 
 export class IdempotencyConflictError extends Error {
@@ -96,5 +97,6 @@ export function createInMemoryAbschlagService(): AbschlagService & {
         },
       ),
     getScheduledAbschlag: async (customerId) => scheduledAbschlag.get(customerId) ?? null,
+    findOperation: async (operationId) => completedOperations.get(operationId) ?? null,
   };
 }

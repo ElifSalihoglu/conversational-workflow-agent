@@ -36,6 +36,8 @@ export type WorkflowHandler<W extends AnyWorkflow> = {
     history?: readonly ConversationMessage[],
   ): Promise<ChatTurn>;
   remind(workflow: W, acknowledgement: string): ChatTurn;
+  /** See WorkflowDefinition.recover; null for a workflow without it. */
+  recover(workflow: W, runtime: WorkflowRuntime): Promise<ChatTurn | null>;
   /** Credential values the workflow holds right now, for redacting memory. */
   secrets(workflow: W): readonly string[];
   /** Non-sensitive fields for logs. */
@@ -57,6 +59,7 @@ export function bindWorkflow<W extends AnyWorkflow, Parsed, Services extends obj
     continue: (workflow, message, runtime, history) =>
       continueWorkflow(definition, workflow, message, { ...runtime, ...services }, history),
     remind: (workflow, acknowledgement) => remindWorkflow(definition, workflow, acknowledgement),
+    recover: async (workflow, runtime) => (await definition.recover?.(workflow, { ...runtime, ...services })) ?? null,
     secrets: definition.secrets,
     logFields: definition.logFields,
   };

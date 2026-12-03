@@ -5,8 +5,8 @@ import type { FaqEvalCase } from "./faqCases";
 
 /**
  * Evaluates the FAQ decision of the production entry router: a FAQ intent
- * counts as its faqId, every other intent (CHANGE_ABSCHLAG, UNSUPPORTED)
- * as NOT_FAQ, i.e. "no approved FAQ answer is shown".
+ * counts as its faqId, every other intent as NOT_FAQ, i.e. "no approved FAQ
+ * answer is shown".
  */
 async function classifyWithRouter(message: string): Promise<FaqClassification> {
   const decision = await routeMessage(message);

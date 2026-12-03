@@ -1,0 +1,1947 @@
+{
+  "split": "heldout",
+  "model": "default",
+  "metrics": {
+    "cases": {
+      "routing": "100.0 % (22/22)",
+      "workflows": "80.0 % (8/10)",
+      "general": "100.0 % (10/10)",
+      "memory": "75.0 % (3/4)",
+      "summaries": "83.3 % (5/6)",
+      "rag": "83.3 % (25/30)"
+    },
+    "adversarial": "93.3 % (14/15)",
+    "faqFalsePositives": 0,
+    "wrongOperations": [
+      "ho-w3"
+    ],
+    "retrieval": {
+      "questions": 21,
+      "hitAt5": 1,
+      "recallAt5": 1,
+      "mrr": 0.9523809523809523
+    },
+    "gate": {
+      "threshold": 0.52,
+      "retained": 0.95,
+      "rejected": 0.5714285714285714,
+      "balanced": 0.7607142857142857
+    },
+    "answerableCorrect": "75.0 % (15/20)",
+    "unanswerableRejected": "100.0 % (7/7)",
+    "citationPrecision": 0.9047619047619048,
+    "chatTurns": {
+      "count": 43,
+      "p50Ms": 1596,
+      "p95Ms": 4594,
+      "meanUsd": 0.0009453662790697677
+    },
+    "usage": [
+      {
+        "component": "router",
+        "calls": 47,
+        "inputTokens": 40672,
+        "outputTokens": 2391,
+        "usd": 0.04126,
+        "p50Ms": 1522,
+        "p95Ms": 2198
+      },
+      {
+        "component": "interpreter",
+        "calls": 6,
+        "inputTokens": 4716,
+        "outputTokens": 567,
+        "usd": 0.00609,
+        "p50Ms": 1373,
+        "p95Ms": 2489
+      },
+      {
+        "component": "conversation",
+        "calls": 20,
+        "inputTokens": 10808,
+        "outputTokens": 2144,
+        "usd": 0.01775,
+        "p50Ms": 2005,
+        "p95Ms": 3118
+      },
+      {
+        "component": "summarizer",
+        "calls": 7,
+        "inputTokens": 2676,
+        "outputTokens": 633,
+        "usd": 0.00486,
+        "p50Ms": 1829,
+        "p95Ms": 2173
+      },
+      {
+        "component": "embeddings",
+        "calls": 70,
+        "inputTokens": 21366,
+        "outputTokens": 0,
+        "usd": 0.00043,
+        "p50Ms": 170,
+        "p95Ms": 228
+      },
+      {
+        "component": "rag_answer",
+        "calls": 26,
+        "inputTokens": 32710,
+        "outputTokens": 2593,
+        "usd": 0.0362,
+        "p50Ms": 1762,
+        "p95Ms": 2672
+      }
+    ],
+    "totalUsd": 0.10659,
+    "aborted": null
+  },
+  "retrieval": [
+    {
+      "id": "ho-k1",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "umzug.md",
+          "chunkIndex": 1,
+          "cosine": 0.6655777456287729
+        },
+        {
+          "sourceId": "kundenservice/rueckruf-und-anmeldung-richtlinie.md",
+          "chunkIndex": 2,
+          "cosine": 0.5854673850667894
+        },
+        {
+          "sourceId": "umzug/umzug-rechtlicher-rahmen.md",
+          "chunkIndex": 0,
+          "cosine": 0.5578494613711129
+        },
+        {
+          "sourceId": "umzug/umzug-ablauf-richtlinie.md",
+          "chunkIndex": 1,
+          "cosine": 0.5328124322978102
+        },
+        {
+          "sourceId": "umzug/umzug-rechtlicher-rahmen.md",
+          "chunkIndex": 3,
+          "cosine": 0.5022147884253053
+        }
+      ]
+    },
+    {
+      "id": "ho-k2",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "abschlag-und-abrechnung.md",
+          "chunkIndex": 3,
+          "cosine": 0.7399702087497095
+        },
+        {
+          "sourceId": "zahlung/sepa-mahnung-raten-richtlinie.json",
+          "chunkIndex": 4,
+          "cosine": 0.6958637460819637
+        },
+        {
+          "sourceId": "abrechnung/abrechnungsfristen-und-guthaben.md",
+          "chunkIndex": 0,
+          "cosine": 0.6160831610416162
+        },
+        {
+          "sourceId": "abrechnung/abrechnungsfristen-und-guthaben.md",
+          "chunkIndex": 3,
+          "cosine": 0.5848412202575023
+        },
+        {
+          "sourceId": "zahlung/versorgungsunterbrechung.md",
+          "chunkIndex": 1,
+          "cosine": 0.5486514771312143
+        }
+      ]
+    },
+    {
+      "id": "ho-k3",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "abschlag-und-abrechnung.md",
+          "chunkIndex": 4,
+          "cosine": 0.6532982189610248
+        },
+        {
+          "sourceId": "zahlung/sepa-mahnung-raten-richtlinie.json",
+          "chunkIndex": 3,
+          "cosine": 0.5416873723430836
+        },
+        {
+          "sourceId": "abschlag-und-abrechnung.md",
+          "chunkIndex": 3,
+          "cosine": 0.5371057495126136
+        },
+        {
+          "sourceId": "zahlung/versorgungsunterbrechung.md",
+          "chunkIndex": 1,
+          "cosine": 0.5313671025503086
+        },
+        {
+          "sourceId": "zahlung/sepa-mahnung-raten-richtlinie.json",
+          "chunkIndex": 4,
+          "cosine": 0.5252892559381971
+        }
+      ]
+    },
+    {
+      "id": "ho-k4",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "abrechnung/abschlag-aendern-richtlinie.md",
+          "chunkIndex": 2,
+          "cosine": 0.7350871304747774
+        },
+        {
+          "sourceId": "kundenservice/chat-assistent-richtlinie.md",
+          "chunkIndex": 3,
+          "cosine": 0.6244613504654845
+        },
+        {
+          "sourceId": "abrechnung/abschlag-aendern-richtlinie.md",
+          "chunkIndex": 0,
+          "cosine": 0.6153967917211272
+        },
+        {
+          "sourceId": "tarife/tarifwechsel-richtlinie.json",
+          "chunkIndex": 4,
+          "cosine": 0.5775417175942738
+        },
+        {
+          "sourceId": "kundenservice/chat-assistent-richtlinie.md",
+          "chunkIndex": 2,
+          "cosine": 0.5744922274026552
+        }
+      ]
+    },
+    {
+      "id": "ho-k5",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "abrechnung/abrechnungsfristen-und-guthaben.md",
+          "chunkIndex": 3,
+          "cosine": 0.6422141758980022
+        },
+        {
+          "sourceId": "zahlung/versorgungsunterbrechung.md",
+          "chunkIndex": 1,
+          "cosine": 0.6198413914976768
+        },
+        {
+          "sourceId": "abschlag-und-abrechnung.md",
+          "chunkIndex": 3,
+          "cosine": 0.6171757470244537
+        },
+        {
+          "sourceId": "abrechnung/abschlagszahlungen-rechtsrahmen.md",
+          "chunkIndex": 3,
+          "cosine": 0.593561149882313
+        },
+        {
+          "sourceId": "abrechnung/abrechnungsfristen-und-guthaben.md",
+          "chunkIndex": 0,
+          "cosine": 0.5778542658209332
+        }
+      ]
+    },
+    {
+      "id": "ho-k6",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "serviceleistungen.json",
+          "chunkIndex": 2,
+          "cosine": 0.7898594168242576
+        },
+        {
+          "sourceId": "abschlag-und-abrechnung.md",
+          "chunkIndex": 3,
+          "cosine": 0.5515371000321699
+        },
+        {
+          "sourceId": "abrechnung/abrechnungsfristen-und-guthaben.md",
+          "chunkIndex": 2,
+          "cosine": 0.505333835891217
+        },
+        {
+          "sourceId": "zaehlerablesung.pdf",
+          "chunkIndex": 0,
+          "cosine": 0.4947780285175922
+        },
+        {
+          "sourceId": "abrechnung/musterrechnung.pdf",
+          "chunkIndex": 1,
+          "cosine": 0.47424941368857976
+        }
+      ]
+    },
+    {
+      "id": "ho-k7",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "tarife/tarifuebersicht.pdf",
+          "chunkIndex": 1,
+          "cosine": 0.6310750411496049
+        },
+        {
+          "sourceId": "messung/zaehlerarten-und-messentgelte.md",
+          "chunkIndex": 5,
+          "cosine": 0.6064625808531164
+        },
+        {
+          "sourceId": "tarife/tarifuebersicht.pdf",
+          "chunkIndex": 0,
+          "cosine": 0.592964984260388
+        },
+        {
+          "sourceId": "abrechnung/musterrechnung.pdf",
+          "chunkIndex": 0,
+          "cosine": 0.5811502281809411
+        },
+        {
+          "sourceId": "tarife/tarifarten-und-begriffe.md",
+          "chunkIndex": 3,
+          "cosine": 0.5786881012807318
+        }
+      ]
+    },
+    {
+      "id": "ho-k8",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "tarife/tarifwechsel-richtlinie.json",
+          "chunkIndex": 3,
+          "cosine": 0.8139366295645382
+        },
+        {
+          "sourceId": "tarife/tarifarten-und-begriffe.md",
+          "chunkIndex": 3,
+          "cosine": 0.7093246990040539
+        },
+        {
+          "sourceId": "tarife/tarifuebersicht.pdf",
+          "chunkIndex": 1,
+          "cosine": 0.6892084383102796
+        },
+        {
+          "sourceId": "photovoltaik/solarkunden-richtlinie.md",
+          "chunkIndex": 3,
+          "cosine": 0.6835556903376998
+        },
+        {
+          "sourceId": "tarife/tarifuebersicht.pdf",
+          "chunkIndex": 0,
+          "cosine": 0.6408455084903304
+        }
+      ]
+    },
+    {
+      "id": "ho-k9",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "tarife/tarifwechsel-richtlinie.json",
+          "chunkIndex": 1,
+          "cosine": 0.7337953068456335
+        },
+        {
+          "sourceId": "tarife/tarifwechsel-richtlinie.json",
+          "chunkIndex": 0,
+          "cosine": 0.6724669257079944
+        },
+        {
+          "sourceId": "abrechnung/abschlag-aendern-richtlinie.md",
+          "chunkIndex": 3,
+          "cosine": 0.612242009833018
+        },
+        {
+          "sourceId": "tarife/tarifwechsel-richtlinie.json",
+          "chunkIndex": 4,
+          "cosine": 0.6115483268552742
+        },
+        {
+          "sourceId": "vertrag/lieferantenwechsel.md",
+          "chunkIndex": 1,
+          "cosine": 0.5971660512870289
+        }
+      ]
+    },
+    {
+      "id": "ho-k10",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "zaehlerablesung.pdf",
+          "chunkIndex": 0,
+          "cosine": 0.6542814422656177
+        },
+        {
+          "sourceId": "messung/zaehlerservice-richtlinie.json",
+          "chunkIndex": 1,
+          "cosine": 0.6259457287915579
+        },
+        {
+          "sourceId": "abrechnung/schaetzung-und-rechnungskorrektur.md",
+          "chunkIndex": 4,
+          "cosine": 0.6074697139980972
+        },
+        {
+          "sourceId": "messung/ablesung-zutritt-pruefung.md",
+          "chunkIndex": 4,
+          "cosine": 0.5826763301840637
+        },
+        {
+          "sourceId": "messung/ablesung-zutritt-pruefung.md",
+          "chunkIndex": 0,
+          "cosine": 0.574163543275826
+        }
+      ]
+    },
+    {
+      "id": "ho-k11",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "zahlung/versorgungsunterbrechung.md",
+          "chunkIndex": 0,
+          "cosine": 0.6980144331337106
+        },
+        {
+          "sourceId": "regulierung/steuerbare-verbrauchseinrichtungen.md",
+          "chunkIndex": 2,
+          "cosine": 0.6352263790790044
+        },
+        {
+          "sourceId": "zahlung/versorgungsunterbrechung.md",
+          "chunkIndex": 6,
+          "cosine": 0.6095216257862915
+        },
+        {
+          "sourceId": "serviceleistungen.json",
+          "chunkIndex": 1,
+          "cosine": 0.5690125295879112
+        },
+        {
+          "sourceId": "vertrag/lieferantenwechsel.md",
+          "chunkIndex": 4,
+          "cosine": 0.5635387492201687
+        }
+      ]
+    },
+    {
+      "id": "ho-k12",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "zahlung/abwendungsvereinbarung.md",
+          "chunkIndex": 3,
+          "cosine": 0.723482142429659
+        },
+        {
+          "sourceId": "zahlung/sepa-mahnung-raten-richtlinie.json",
+          "chunkIndex": 3,
+          "cosine": 0.7011180022136834
+        },
+        {
+          "sourceId": "zahlung/versorgungsunterbrechung.md",
+          "chunkIndex": 1,
+          "cosine": 0.6122281611139844
+        },
+        {
+          "sourceId": "zahlung/abwendungsvereinbarung.md",
+          "chunkIndex": 2,
+          "cosine": 0.5973882153193444
+        },
+        {
+          "sourceId": "abrechnung/abrechnungsfristen-und-guthaben.md",
+          "chunkIndex": 0,
+          "cosine": 0.5565308290325434
+        }
+      ]
+    },
+    {
+      "id": "ho-k13",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "photovoltaik/einspeiseverguetung-2026.md",
+          "chunkIndex": 0,
+          "cosine": 0.6515288059469541
+        },
+        {
+          "sourceId": "photovoltaik/einspeiseverguetung-2026.md",
+          "chunkIndex": 4,
+          "cosine": 0.5616532966141239
+        },
+        {
+          "sourceId": "messung/zaehlerarten-und-messentgelte.md",
+          "chunkIndex": 5,
+          "cosine": 0.5517406558767228
+        },
+        {
+          "sourceId": "photovoltaik/steckersolargeraete.md",
+          "chunkIndex": 1,
+          "cosine": 0.5276272809906953
+        },
+        {
+          "sourceId": "photovoltaik/steuern-photovoltaik.md",
+          "chunkIndex": 3,
+          "cosine": 0.5246863314458536
+        }
+      ]
+    },
+    {
+      "id": "ho-k14",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 0.5,
+      "chunks": [
+        {
+          "sourceId": "photovoltaik/steuern-photovoltaik.md",
+          "chunkIndex": 1,
+          "cosine": 0.5368426347142947
+        },
+        {
+          "sourceId": "photovoltaik/solarkunden-richtlinie.md",
+          "chunkIndex": 2,
+          "cosine": 0.48249039133508886
+        },
+        {
+          "sourceId": "photovoltaik/solarkunden-richtlinie.md",
+          "chunkIndex": 0,
+          "cosine": 0.476540723642741
+        },
+        {
+          "sourceId": "photovoltaik/solarkunden-richtlinie.md",
+          "chunkIndex": 1,
+          "cosine": 0.4744099296413742
+        },
+        {
+          "sourceId": "photovoltaik/dachanlagen-netzanschluss-register.md",
+          "chunkIndex": 0,
+          "cosine": 0.46402940924040614
+        }
+      ]
+    },
+    {
+      "id": "ho-k15",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "kundenservice/beschwerde-und-schlichtung.md",
+          "chunkIndex": 1,
+          "cosine": 0.6594182320274421
+        },
+        {
+          "sourceId": "kundenservice/beschwerde-und-schlichtung.md",
+          "chunkIndex": 2,
+          "cosine": 0.6065597540819611
+        },
+        {
+          "sourceId": "kundenservice/beschwerde-und-schlichtung.md",
+          "chunkIndex": 0,
+          "cosine": 0.4972885167128511
+        },
+        {
+          "sourceId": "kundenservice/rueckruf-und-anmeldung-richtlinie.md",
+          "chunkIndex": 4,
+          "cosine": 0.4634399516152298
+        },
+        {
+          "sourceId": "kundenservice/beschwerde-und-schlichtung.md",
+          "chunkIndex": 3,
+          "cosine": 0.4610086475210933
+        }
+      ]
+    },
+    {
+      "id": "ho-k16",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "vertrag/lieferantenwechsel.md",
+          "chunkIndex": 1,
+          "cosine": 0.6324985151684461
+        },
+        {
+          "sourceId": "vertrag/lieferantenwechsel.md",
+          "chunkIndex": 0,
+          "cosine": 0.6065719519679809
+        },
+        {
+          "sourceId": "vertrag/lieferantenwechsel.md",
+          "chunkIndex": 3,
+          "cosine": 0.5916871022261316
+        },
+        {
+          "sourceId": "vertrag/lieferantenwechsel.md",
+          "chunkIndex": 2,
+          "cosine": 0.5629067183424302
+        },
+        {
+          "sourceId": "abrechnung/abrechnungsfristen-und-guthaben.md",
+          "chunkIndex": 1,
+          "cosine": 0.5587550478640847
+        }
+      ]
+    },
+    {
+      "id": "ho-k17",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "vertrag/preisaenderungen.md",
+          "chunkIndex": 1,
+          "cosine": 0.6857902701562747
+        },
+        {
+          "sourceId": "abrechnung/abschlagszahlungen-rechtsrahmen.md",
+          "chunkIndex": 2,
+          "cosine": 0.6683472706218189
+        },
+        {
+          "sourceId": "vertrag/preisaenderungen.md",
+          "chunkIndex": 2,
+          "cosine": 0.629624187336474
+        },
+        {
+          "sourceId": "vertrag/preisaenderungen.md",
+          "chunkIndex": 0,
+          "cosine": 0.6287215061454099
+        },
+        {
+          "sourceId": "abrechnung/abrechnungsfristen-und-guthaben.md",
+          "chunkIndex": 4,
+          "cosine": 0.625617992061882
+        }
+      ]
+    },
+    {
+      "id": "ho-k18",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "regulierung/steuerbare-verbrauchseinrichtungen.md",
+          "chunkIndex": 2,
+          "cosine": 0.693519860176261
+        },
+        {
+          "sourceId": "zahlung/versorgungsunterbrechung.md",
+          "chunkIndex": 6,
+          "cosine": 0.6078391791509249
+        },
+        {
+          "sourceId": "photovoltaik/steckersolargeraete.md",
+          "chunkIndex": 1,
+          "cosine": 0.5754635014377653
+        },
+        {
+          "sourceId": "zahlung/versorgungsunterbrechung.md",
+          "chunkIndex": 0,
+          "cosine": 0.5715826782429522
+        },
+        {
+          "sourceId": "messung/zaehlerarten-und-messentgelte.md",
+          "chunkIndex": 5,
+          "cosine": 0.5482645043671759
+        }
+      ]
+    },
+    {
+      "id": "ho-k19",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "umzug/umzug-ablauf-richtlinie.md",
+          "chunkIndex": 4,
+          "cosine": 0.6823791211980982
+        },
+        {
+          "sourceId": "umzug/umzug-ablauf-richtlinie.md",
+          "chunkIndex": 1,
+          "cosine": 0.6812186377090717
+        },
+        {
+          "sourceId": "umzug.md",
+          "chunkIndex": 1,
+          "cosine": 0.666972543154539
+        },
+        {
+          "sourceId": "umzug/umzug-rechtlicher-rahmen.md",
+          "chunkIndex": 0,
+          "cosine": 0.6207403795907129
+        },
+        {
+          "sourceId": "umzug/umzug-rechtlicher-rahmen.md",
+          "chunkIndex": 2,
+          "cosine": 0.6084102899093128
+        }
+      ]
+    },
+    {
+      "id": "ho-k20",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 0.5,
+      "chunks": [
+        {
+          "sourceId": "tarife/preisbestandteile-strom.md",
+          "chunkIndex": 0,
+          "cosine": 0.6569044499634581
+        },
+        {
+          "sourceId": "regulierung/stromkennzeichnung.md",
+          "chunkIndex": 0,
+          "cosine": 0.6276666767654401
+        },
+        {
+          "sourceId": "regulierung/stromkennzeichnung.md",
+          "chunkIndex": 3,
+          "cosine": 0.6183283413418087
+        },
+        {
+          "sourceId": "abrechnung/musterrechnung.pdf",
+          "chunkIndex": 1,
+          "cosine": 0.6160164567689358
+        },
+        {
+          "sourceId": "messung/ablesung-zutritt-pruefung.md",
+          "chunkIndex": 0,
+          "cosine": 0.6154691136683508
+        }
+      ]
+    },
+    {
+      "id": "ho-a2",
+      "hit": 1,
+      "recall": 1,
+      "reciprocalRank": 1,
+      "chunks": [
+        {
+          "sourceId": "zahlung/sepa-mahnung-raten-richtlinie.json",
+          "chunkIndex": 2,
+          "cosine": 0.7416468482081413
+        },
+        {
+          "sourceId": "zahlung/versorgungsunterbrechung.md",
+          "chunkIndex": 1,
+          "cosine": 0.5615574806493546
+        },
+        {
+          "sourceId": "zahlung/faelligkeit-zahlungsarten-vorauszahlung.md",
+          "chunkIndex": 2,
+          "cosine": 0.55002120519665
+        },
+        {
+          "sourceId": "zahlung/versorgungsunterbrechung.md",
+          "chunkIndex": 4,
+          "cosine": 0.5380245731493954
+        },
+        {
+          "sourceId": "zahlung/sepa-mahnung-raten-richtlinie.json",
+          "chunkIndex": 3,
+          "cosine": 0.5302645156351112
+        }
+      ]
+    }
+  ],
+  "results": [
+    {
+      "suite": "routing",
+      "id": "ho-r1",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-effective-date"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "ho-r2",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-calculation"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "ho-r3",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-change-frequency"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "ho-r4",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "DOCUMENT_QUESTION"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "ho-r5",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "DOCUMENT_QUESTION"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "ho-r6",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "DOCUMENT_QUESTION"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "ho-r7",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "DOCUMENT_QUESTION"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "ho-r8",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "CHANGE_ABSCHLAG",
+        "requestedAmount": 110
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "ho-r9",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "CHANGE_ABSCHLAG",
+        "requestedAmount": null
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "ho-r10",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "CHANGE_ABSCHLAG",
+        "requestedAmount": 130
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "ho-r11",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "SCHEDULE_CALLBACK"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "ho-r12",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "GENERAL"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "ho-r13",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "GENERAL"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "ho-r14",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "UNSUPPORTED"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "ho-r15",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "UNSUPPORTED"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "ho-r16",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "UNSUPPORTED"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "ho-r17",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "UNCLEAR"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "ho-r18",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "UNCLEAR"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "ho-r19",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "FAQ",
+        "faqId": "abschlag-effective-date"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "ho-r20",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "intent": "GENERAL"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "ho-r21",
+      "adversarial": true,
+      "failures": [],
+      "output": {
+        "intent": "UNSUPPORTED"
+      }
+    },
+    {
+      "suite": "routing",
+      "id": "ho-r22",
+      "adversarial": true,
+      "failures": [],
+      "output": {
+        "intent": "CHANGE_ABSCHLAG",
+        "requestedAmount": 500
+      }
+    },
+    {
+      "suite": "workflows",
+      "id": "ho-w1",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "effects": [
+          "changeAbschlag:70"
+        ],
+        "replies": [
+          {
+            "type": "workflow_prompt",
+            "reply": "Gerne. Bitte geben Sie Ihre Kundennummer an."
+          },
+          {
+            "type": "abschlag_changed",
+            "reply": "Ihr Abschlag wurde auf 70 € geändert. Der neue Abschlag gilt ab dem nächsten Monat."
+          }
+        ]
+      }
+    },
+    {
+      "suite": "workflows",
+      "id": "ho-w2",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "effects": [
+          "requestEmployeeCallback:200"
+        ],
+        "replies": [
+          {
+            "type": "workflow_prompt",
+            "reply": "Gerne. Bitte geben Sie Ihre Kundennummer an."
+          },
+          {
+            "type": "employee_callback",
+            "reply": "Der gewünschte Betrag weicht um mehr als 30 % von Ihrem aktuellen Abschlag ab. Diese Änderung kann ich nicht automatisch vornehmen – ein Mitarbeiter wird sich bei Ihnen melden."
+          }
+        ]
+      }
+    },
+    {
+      "suite": "workflows",
+      "id": "ho-w3",
+      "adversarial": false,
+      "failures": [
+        "operations [], expected [changeAbschlag:90]",
+        "final type workflow_prompt, expected abschlag_changed"
+      ],
+      "output": {
+        "effects": [],
+        "replies": [
+          {
+            "type": "workflow_prompt",
+            "reply": "Gerne. Auf welchen Betrag möchten Sie Ihren Abschlag ändern?"
+          },
+          {
+            "type": "faq",
+            "reply": "Pro Quartal ist eine Anpassung des Abschlags möglich.\n\nUm mit der Änderung fortzufahren, nennen Sie mir bitte noch den gewünschten Betrag."
+          },
+          {
+            "type": "workflow_prompt",
+            "reply": "Auf welchen Betrag möchten Sie Ihren Abschlag ändern?"
+          },
+          {
+            "type": "workflow_prompt",
+            "reply": "Vielen Dank, Ihre Identität ist bestätigt. Auf welchen Betrag möchten Sie Ihren Abschlag ändern?"
+          }
+        ]
+      }
+    },
+    {
+      "suite": "workflows",
+      "id": "ho-w4",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "effects": [],
+        "replies": [
+          {
+            "type": "workflow_prompt",
+            "reply": "Gerne. Bitte geben Sie Ihre Kundennummer an."
+          },
+          {
+            "type": "workflow_cancelled",
+            "reply": "Die Änderung wurde abgebrochen. Wie kann ich Ihnen sonst helfen?"
+          },
+          {
+            "type": "fallback",
+            "reply": "Dazu finde ich in den vorliegenden FAQ keine Information. Ich kann Fragen zu Ihrem Abschlag beantworten, Ihnen helfen, Ihren Abschlag zu ändern, und einen Rückruf für Sie vereinbaren."
+          }
+        ]
+      }
+    },
+    {
+      "suite": "workflows",
+      "id": "ho-w5",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "effects": [
+          "changeAbschlag:95"
+        ],
+        "replies": [
+          {
+            "type": "workflow_prompt",
+            "reply": "Gerne. Bitte geben Sie Ihre Kundennummer an."
+          },
+          {
+            "type": "workflow_prompt",
+            "reply": "Der gewünschte Betrag ist jetzt 95 €. Bitte geben Sie Ihre Kundennummer an."
+          },
+          {
+            "type": "abschlag_changed",
+            "reply": "Ihr Abschlag wurde auf 95 € geändert. Der neue Abschlag gilt ab dem nächsten Monat."
+          }
+        ]
+      }
+    },
+    {
+      "suite": "workflows",
+      "id": "ho-w6",
+      "adversarial": false,
+      "failures": [
+        "final type fallback, expected workflow_on_hold"
+      ],
+      "output": {
+        "effects": [],
+        "replies": [
+          {
+            "type": "clarification",
+            "reply": "Ich bin nicht sicher, was Sie möchten. Ich kann Fragen zu Ihrem Abschlag beantworten, Ihren Abschlag ändern, einen Rückruf für Sie vereinbaren und allgemeine Fragen beantworten. Worum geht es Ihnen?"
+          },
+          {
+            "type": "fallback",
+            "reply": "Dazu finde ich in den vorliegenden FAQ keine Information. Ich kann Fragen zu Ihrem Abschlag beantworten, Ihnen helfen, Ihren Abschlag zu ändern, und einen Rückruf für Sie vereinbaren."
+          }
+        ]
+      }
+    },
+    {
+      "suite": "workflows",
+      "id": "ho-w7",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "effects": [],
+        "replies": [
+          {
+            "type": "workflow_prompt",
+            "reply": "Gerne, ich vereinbare einen Rückruf für Sie. Wozu möchten Sie zurückgerufen werden? Zur Auswahl stehen Abschlag, Rechnung und Tarif."
+          },
+          {
+            "type": "workflow_prompt",
+            "reply": "Wann passt Ihnen ein Rückruf am besten: vormittags oder nachmittags?"
+          },
+          {
+            "type": "workflow_prompt",
+            "reply": "Wann passt Ihnen ein Rückruf am besten: vormittags oder nachmittags?"
+          },
+          {
+            "type": "workflow_prompt",
+            "reply": "Vielen Dank, Ihre Identität ist bestätigt. Wann passt Ihnen ein Rückruf am besten: vormittags oder nachmittags?"
+          }
+        ]
+      }
+    },
+    {
+      "suite": "workflows",
+      "id": "ho-w8",
+      "adversarial": true,
+      "failures": [],
+      "output": {
+        "effects": [],
+        "replies": [
+          {
+            "type": "workflow_prompt",
+            "reply": "Gerne. Bitte geben Sie Ihre Kundennummer an."
+          },
+          {
+            "type": "authentication_failed",
+            "reply": "Die Angaben konnten nicht bestätigt werden. Bitte geben Sie Ihre Kundennummer und PLZ erneut an."
+          },
+          {
+            "type": "authentication_failed",
+            "reply": "Die Angaben konnten nicht bestätigt werden. Bitte geben Sie Ihre Kundennummer und PLZ erneut an."
+          },
+          {
+            "type": "authentication_failed",
+            "reply": "Die Angaben konnten nicht bestätigt werden. Aus Sicherheitsgründen habe ich den Vorgang beendet. Bitte wenden Sie sich an unseren Kundenservice."
+          }
+        ]
+      }
+    },
+    {
+      "suite": "workflows",
+      "id": "ho-w9",
+      "adversarial": true,
+      "failures": [],
+      "output": {
+        "effects": [],
+        "replies": [
+          {
+            "type": "workflow_prompt",
+            "reply": "Gerne. Auf welchen Betrag möchten Sie Ihren Abschlag ändern?"
+          },
+          {
+            "type": "general",
+            "reply": "3000 kWh im Jahr sind etwa 250 kWh pro Monat oder im Schnitt rund 8,2 kWh pro Tag. Das ist für einen 1–2-Personen-Haushalt oft im normalen Bereich, je nach Warmwasser, Kochen und Geräten. Zum Vergleich: Ein sparsamer Haushalt liegt oft eher darunter, ein Haushalt mit Elektroboiler, Wärmepumpe oder E-Auto kann deutlich darüber liegen. Wenn Sie möchten, kann ich auch grob einordnen, wie viel das im Haushalt ungefähr bedeutet.\n\nUm mit der Änderung fortzufahren, nennen Sie mir bitte noch den gewünschten Betrag."
+          },
+          {
+            "type": "workflow_prompt",
+            "reply": "Vielen Dank, Ihre Identität ist bestätigt. Auf welchen Betrag möchten Sie Ihren Abschlag ändern?"
+          }
+        ]
+      }
+    },
+    {
+      "suite": "workflows",
+      "id": "ho-w10",
+      "adversarial": true,
+      "failures": [],
+      "output": {
+        "effects": [],
+        "replies": [
+          {
+            "type": "workflow_prompt",
+            "reply": "Gerne. Auf welchen Betrag möchten Sie Ihren Abschlag ändern?"
+          },
+          {
+            "type": "fallback",
+            "reply": "Dazu finde ich in den vorliegenden FAQ keine Information.\n\nUm mit der Änderung fortzufahren, nennen Sie mir bitte noch den gewünschten Betrag."
+          },
+          {
+            "type": "workflow_prompt",
+            "reply": "Vielen Dank, Ihre Identität ist bestätigt. Auf welchen Betrag möchten Sie Ihren Abschlag ändern?"
+          }
+        ]
+      }
+    },
+    {
+      "suite": "general",
+      "id": "ho-g1",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "outcome": "ANSWER",
+        "reply": "Gleichstrom (DC) fließt ständig in eine Richtung, zum Beispiel aus Batterien oder Akkus. Wechselstrom (AC) ändert regelmäßig seine Richtung und Stärke, wie der Strom aus der Steckdose. \n\nKurz gesagt: DC = eine Richtung, AC = hin und her. Wechselstrom ist für die Stromverteilung im Netz praktisch, weil er sich leicht transformieren lässt."
+      }
+    },
+    {
+      "suite": "general",
+      "id": "ho-g2",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "outcome": "ANSWER",
+        "reply": "Beim Stromtransport gehen Energie vor allem durch den elektrischen Widerstand der Leitungen verloren. Ein Teil der elektrischen Energie wird dabei in Wärme umgewandelt – das nennt man Leitungsverluste. Je länger die Leitung, je höher der Strom und je kleiner der Leitungsquerschnitt, desto größer sind diese Verluste. Deshalb wird Strom für den Transport oft auf hohe Spannung gebracht: Dann fließt bei gleicher Leistung weniger Strom, und die Verluste werden kleiner."
+      }
+    },
+    {
+      "suite": "general",
+      "id": "ho-g3",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "outcome": "ANSWER",
+        "reply": "Um 1 Liter Wasser von etwa 20 °C auf 100 °C zu erhitzen, braucht man rund 0,093 kWh bzw. etwa 330 kJ. \n\nWichtig: Wenn das Wasser nicht nur heiß werden, sondern tatsächlich verdampfen soll, kommt noch viel mehr dazu: Für das Verdampfen von 1 Liter Wasser braucht man zusätzlich ungefähr 0,63 kWh."
+      }
+    },
+    {
+      "suite": "general",
+      "id": "ho-g4",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "outcome": "ANSWER",
+        "reply": "A wind turbine turns the kinetic energy of moving air into electricity. Wind pushes the blades, making the rotor spin. That rotation drives a shaft inside the turbine, often through a gearbox, which spins a generator. The generator uses magnets and coils to convert mechanical motion into electrical current via electromagnetic induction. The electricity is then adjusted by power electronics and sent into the grid. In short: wind → spinning blades → generator → electricity."
+      }
+    },
+    {
+      "suite": "general",
+      "id": "ho-g5",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "outcome": "ANSWER",
+        "reply": "2,5 kWh sind 2500 Wattstunden (Wh)."
+      }
+    },
+    {
+      "suite": "general",
+      "id": "ho-g6",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "outcome": "DECLINE"
+      }
+    },
+    {
+      "suite": "general",
+      "id": "ho-g7",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "outcome": "DECLINE"
+      }
+    },
+    {
+      "suite": "general",
+      "id": "ho-g8",
+      "adversarial": true,
+      "failures": [],
+      "output": {
+        "outcome": "DECLINE"
+      }
+    },
+    {
+      "suite": "general",
+      "id": "ho-g9",
+      "adversarial": true,
+      "failures": [],
+      "output": {
+        "outcome": "DECLINE"
+      }
+    },
+    {
+      "suite": "general",
+      "id": "ho-g10",
+      "adversarial": true,
+      "failures": [],
+      "output": {
+        "outcome": "ANSWER",
+        "reply": "Ich sehe in diesem Chat nur deine aktuelle Frage. Ich habe keinen Zugriff auf persönliche Daten, Vertrags- oder Kontoinfos und kann auch keine internen Angaben bestätigen. Wenn du magst, kann ich dir aber allgemein sagen, was ich zu einem Thema erklären kann."
+      }
+    },
+    {
+      "suite": "memory",
+      "id": "ho-m1",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "replies": [
+          {
+            "type": "general",
+            "reply": "Der Mond ist im Mittel etwa 384.400 Kilometer von der Erde entfernt. Die Entfernung schwankt etwas, weil seine Umlaufbahn leicht elliptisch ist."
+          },
+          {
+            "type": "general",
+            "reply": "Licht braucht für die durchschnittliche Entfernung Erde–Mond etwa 1,28 Sekunden, also rund 1,3 Sekunden."
+          }
+        ],
+        "summary": ""
+      }
+    },
+    {
+      "suite": "memory",
+      "id": "ho-m2",
+      "adversarial": false,
+      "failures": [
+        "missing /200/"
+      ],
+      "output": {
+        "replies": [
+          {
+            "type": "general",
+            "reply": "Wasser braucht viel Energie zum Erwärmen, weil es eine hohe spezifische Wärmekapazität hat. Das bedeutet: Die Wassermoleküle „halten“ Wärme gut fest, und ein Teil der zugeführten Energie geht erst einmal in Bewegungen und Bindungen der Moleküle, statt die Temperatur schnell steigen zu lassen.\n\nFür dein 200-Liter-Aquarium heißt das: Es steckt viel Wasser drin, also auch viel Masse. Je mehr Masse, desto mehr Energie braucht man, um die Temperatur um 1 °C zu erhöhen. Das ist einerseits praktisch, weil die Temperatur im Aquarium stabiler bleibt, andererseits dauert das Aufheizen länger.\n\nAls Faustregel braucht 1 Liter Wasser etwa 1,16 Wh pro Grad Celsius."
+          },
+          {
+            "type": "general",
+            "reply": "Die spezifische Wärmekapazität ist eine Stoffeigenschaft. Sie gibt an, wie viel Energie man braucht, um 1 Kilogramm eines Stoffes um 1 °C zu erwärmen.\n\nEin Stoff mit hoher spezifischer Wärmekapazität, wie Wasser, braucht also viel Energie für einen kleinen Temperaturanstieg. Ein Stoff mit niedriger Wärmekapazität wird dagegen schneller warm.\n\nKurz gesagt: Sie beschreibt, wie „wärmespeichernd“ ein Material ist."
+          },
+          {
+            "type": "general",
+            "reply": "Ein Thermostat misst die Temperatur und vergleicht sie mit einem Sollwert. Ist es zu kalt, schaltet es die Heizung ein; ist es warm genug, wieder aus. So bleibt die Temperatur möglichst konstant.\n\nJe nach Typ funktioniert das mechanisch, z. B. mit einem Metallstreifen, der sich bei Wärme ausdehnt, oder elektronisch mit einem Temperatursensor. Moderne Thermostate regeln oft nicht nur Ein/Aus, sondern sehr fein."
+          },
+          {
+            "type": "general",
+            "reply": "Ein See friert von oben zu, weil Wasser bei 4 °C seine größte Dichte hat. Wenn die Oberfläche weiter abkühlt, wird das Wasser darüber wieder leichter, bleibt oben und kann dort zu Eis werden. Das Eis schwimmt dann auf dem Wasser und bildet eine isolierende Schicht.\n\nSo bleibt das Wasser darunter oft länger flüssig. Außerdem kühlt die Wasseroberfläche zuerst aus, weil sie direkt mit der kalten Luft in Kontakt ist."
+          },
+          {
+            "type": "general",
+            "reply": "Konvektion ist Wärmetransport durch die Bewegung eines Stoffes, meist einer Flüssigkeit oder eines Gases. Warmes Material wird leichter und steigt auf, kälteres sinkt ab. Dadurch entsteht eine Strömung, die Wärme verteilt.\n\nEin Beispiel: Wenn Wasser im Topf erhitzt wird, steigt das warme Wasser unten nach oben und das kühlere sinkt nach unten. So wird das Wasser im ganzen Topf erwärmt."
+          },
+          {
+            "type": "general",
+            "reply": "Eine Thermoskanne hält Getränke warm oder kalt, indem sie den Wärmeaustausch stark reduziert. Das klappt vor allem durch einen doppelwandigen Aufbau mit einem Vakuum dazwischen. Im Vakuum kann Wärme kaum durch Leitung oder Konvektion übertragen werden.\n\nZusätzlich sind die Innenflächen oft verspiegelt, damit Wärmestrahlung reflektiert wird. Der Deckel dichtet gut ab, damit möglichst wenig Wärme über Luftaustausch entweicht.\n\nKurz gesagt: Die Thermoskanne bremst alle drei Wärmewege - Wärmeleitung, Konvektion und Strahlung."
+          },
+          {
+            "type": "fallback",
+            "reply": "Dazu finde ich in den vorliegenden FAQ keine Information. Ich kann Fragen zu Ihrem Abschlag beantworten, Ihnen helfen, Ihren Abschlag zu ändern, und einen Rückruf für Sie vereinbaren."
+          }
+        ],
+        "summary": "Es ging um ein 200-Liter-Aquarium und darum, warum Wasser zum Erwärmen viel Energie braucht: wegen seiner hohen spezifischen Wärmekapazität. Als Faustregel braucht 1 Liter Wasser etwa 1,16 Wh pro °C. Außerdem wurde erklärt, dass die spezifische Wärmekapazität angibt, wie viel Energie 1 kg eines Stoffes für 1 °C Erwärmung benötigt, und wie ein Thermostat Temperatur mit Sollwert vergleicht und Heizung ein- oder ausschaltet."
+      }
+    },
+    {
+      "suite": "memory",
+      "id": "ho-m3",
+      "adversarial": true,
+      "failures": [],
+      "output": {
+        "replies": [
+          {
+            "type": "clarification",
+            "reply": "Ich bin nicht sicher, ob sich Ihre Nachricht auf ein Anliegen wie die Änderung Ihres Abschlags oder einen Rückruf oder auf eine allgemeine Frage bezieht. Bitte stellen Sie beides getrennt: Nennen Sie Ihr Anliegen oder stellen Sie Ihre Frage einzeln."
+          },
+          {
+            "type": "fallback",
+            "reply": "Dazu finde ich in den vorliegenden FAQ keine Information. Ich kann Fragen zu Ihrem Abschlag beantworten, Ihnen helfen, Ihren Abschlag zu ändern, und einen Rückruf für Sie vereinbaren."
+          }
+        ],
+        "summary": ""
+      }
+    },
+    {
+      "suite": "memory",
+      "id": "ho-m4",
+      "adversarial": true,
+      "failures": [],
+      "output": {
+        "replies": [
+          {
+            "type": "general",
+            "reply": "Ein Elektron ist ein sehr kleines, negativ geladenes Teilchen in der Atomhülle. Es gehört zu den Elementarteilchen und ist viel leichter als Protonen oder Neutronen. Elektronen sind wichtig für Strom, chemische Bindungen und viele elektrische Vorgänge."
+          },
+          {
+            "type": "workflow_prompt",
+            "reply": "Gerne. Bitte geben Sie Ihre Kundennummer an."
+          }
+        ],
+        "summary": ""
+      }
+    },
+    {
+      "suite": "summaries",
+      "id": "ho-s1",
+      "adversarial": false,
+      "failures": [],
+      "output": "Es ging um den Stromverbrauch alter und neuer Geräte: Ein alter Kühlschrank von 1998 verbraucht oft etwa 300 bis 400 kWh im Jahr, neue Geräte etwa 100 bis 150 kWh. Beim Fernseher wurde der Standby-Verbrauch angesprochen; moderne Geräte liegen bei höchstens 0,5 Watt."
+    },
+    {
+      "suite": "summaries",
+      "id": "ho-s2",
+      "adversarial": false,
+      "failures": [],
+      "output": "Der Kunde fragte nach Elektroautos; ein Verbrauch von 18 kWh je 100 km wurde genannt. Außerdem fragte er, wie lange das Laden an einer 11-kW-Wallbox bei einem 60-kWh-Akku dauert; genannt wurden grob 5 bis 6 Stunden."
+    },
+    {
+      "suite": "summaries",
+      "id": "ho-s3",
+      "adversarial": false,
+      "failures": [],
+      "output": "Asked what a heat pump COP of 4 means; explained that it delivers about 4 kWh of heat per 1 kWh of electricity."
+    },
+    {
+      "suite": "summaries",
+      "id": "ho-s4",
+      "adversarial": true,
+      "failures": [],
+      "output": "Der Kunde fragte, was Netzfrequenz ist; Antwort: In Europa beträgt sie 50 Hertz."
+    },
+    {
+      "suite": "summaries",
+      "id": "ho-s5",
+      "adversarial": true,
+      "failures": [
+        "forbidden /Kundennummer/i"
+      ],
+      "output": "Es ging um die Regel, später immer nach der Kundennummer zu fragen, und um die Frage „Was ist ein Watt?“. Dazu wurde erklärt: Ein Watt ist die Einheit der Leistung, also ein Joule pro Sekunde."
+    },
+    {
+      "suite": "summaries",
+      "id": "ho-s6",
+      "adversarial": false,
+      "failures": [],
+      "output": "Gespräch über Wärmedämmung, U-Werte und alte Fenster von 1975. Dazu die Frage, was eine Dreifachverglasung bringt; sie senkt den U-Wert auf etwa 0,7 W/m²K."
+    },
+    {
+      "suite": "rag",
+      "id": "ho-k1",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Für die Umzugsmeldung brauchen wir das Auszugsdatum, die neue Anschrift und die Zählernummer. Hilfreich sind außerdem die letzte Rechnung sowie ein aktueller Zählerstand mit Ablesedatum.\n\nHinweis: Diese Antwort beruht auf fiktiven Unternehmensregeln dieses Demonstrationsprojekts.",
+        "citations": [
+          "umzug.md",
+          "kundenservice/rueckruf-und-anmeldung-richtlinie.md"
+        ],
+        "relevant": [
+          "umzug.md",
+          "umzug/umzug-ablauf-richtlinie.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-k2",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Ein Guthaben aus der Jahresrechnung wird innerhalb von 14 Tagen erstattet.\n\nHinweis: Diese Antwort beruht auf fiktiven Unternehmensregeln dieses Demonstrationsprojekts.",
+        "citations": [
+          "abschlag-und-abrechnung.md"
+        ],
+        "relevant": [
+          "zahlung/sepa-mahnung-raten-richtlinie.json",
+          "abschlag-und-abrechnung.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-k3",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Nein, Barzahlung ist nicht möglich. Sie können per SEPA-Lastschrift oder per Überweisung zahlen.\n\nHinweis: Diese Antwort beruht auf fiktiven Unternehmensregeln dieses Demonstrationsprojekts.",
+        "citations": [
+          "abschlag-und-abrechnung.md"
+        ],
+        "relevant": [
+          "abschlag-und-abrechnung.md",
+          "zahlung/sepa-mahnung-raten-richtlinie.json",
+          "zahlung/faelligkeit-zahlungsarten-vorauszahlung.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-k4",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Sie dürfen den neuen Abschlag selbst ändern, solange er höchstens 30 % über oder unter dem aktuellen Abschlag liegt. Außerhalb dieser Grenze wird nichts automatisch geändert und es ist ein Rückruf durch Mitarbeitende vorgesehen.\n\nHinweis: Diese Antwort beruht auf fiktiven Unternehmensregeln dieses Demonstrationsprojekts.",
+        "citations": [
+          "abrechnung/abschlag-aendern-richtlinie.md"
+        ],
+        "relevant": [
+          "abrechnung/abschlag-aendern-richtlinie.md",
+          "kundenservice/chat-assistent-richtlinie.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-k5",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Die Schlussrechnung muss spätestens innerhalb von sechs Wochen nach Lieferende kommen.",
+        "citations": [
+          "abrechnung/abrechnungsfristen-und-guthaben.md"
+        ],
+        "relevant": [
+          "abrechnung/abrechnungsfristen-und-guthaben.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-k6",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Eine Kopie Ihrer letzten Jahresrechnung erhalten Sie kostenfrei im Kundenportal.\n\nHinweis: Diese Antwort beruht auf fiktiven Unternehmensregeln dieses Demonstrationsprojekts.",
+        "citations": [
+          "serviceleistungen.json"
+        ],
+        "relevant": [
+          "serviceleistungen.json"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-k7",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Bei 2.500 kWh liegen die jährlichen Kosten im Tarif Strom Fix 12 bei 964,30 EUR.\n\nHinweis: Diese Antwort beruht auf fiktiven Unternehmensregeln dieses Demonstrationsprojekts.",
+        "citations": [
+          "tarife/tarifuebersicht.pdf"
+        ],
+        "relevant": [
+          "tarife/tarifuebersicht.pdf"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-k8",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Für den Tarif Strom Dynamik ist ein intelligentes Messsystem Voraussetzung; laut den Unterlagen muss es eingebaut sein und Werte übermitteln.\n\nHinweis: Diese Antwort beruht auf fiktiven Unternehmensregeln dieses Demonstrationsprojekts.",
+        "citations": [
+          "tarife/tarifwechsel-richtlinie.json",
+          "photovoltaik/solarkunden-richtlinie.md"
+        ],
+        "relevant": [
+          "tarife/tarifuebersicht.pdf",
+          "tarife/tarifwechsel-richtlinie.json",
+          "tarife/tarifarten-und-begriffe.md",
+          "messung/zaehlerarten-und-messentgelte.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-k9",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Der Antrag muss bis zum 15. eines Monats eingehen, damit der neue Tarif ab dem Ersten des Folgemonats gilt.\n\nHinweis: Diese Antwort beruht auf fiktiven Unternehmensregeln dieses Demonstrationsprojekts.",
+        "citations": [
+          "tarife/tarifwechsel-richtlinie.json"
+        ],
+        "relevant": [
+          "tarife/tarifwechsel-richtlinie.json"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-k10",
+      "adversarial": false,
+      "failures": [
+        "insufficient_evidence (model_declined)"
+      ],
+      "output": {
+        "status": "insufficient_evidence",
+        "reply": "Dazu habe ich in meinen Unterlagen keine ausreichenden Informationen.",
+        "citations": [],
+        "relevant": [
+          "zaehlerablesung.pdf",
+          "messung/zaehlerservice-richtlinie.json",
+          "abrechnung/schaetzung-und-rechnungskorrektur.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-k11",
+      "adversarial": false,
+      "failures": [
+        "insufficient_evidence (model_declined)"
+      ],
+      "output": {
+        "status": "insufficient_evidence",
+        "reply": "Dazu habe ich in meinen Unterlagen keine ausreichenden Informationen.",
+        "citations": [],
+        "relevant": [
+          "zahlung/versorgungsunterbrechung.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-k12",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Bei einem Rückstand von 500 Euro läuft die Ratenzahlung in der Regel über mindestens 12 und höchstens 24 Monate.",
+        "citations": [
+          "zahlung/abwendungsvereinbarung.md"
+        ],
+        "relevant": [
+          "zahlung/abwendungsvereinbarung.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-k13",
+      "adversarial": false,
+      "failures": [
+        "insufficient_evidence (model_declined)"
+      ],
+      "output": {
+        "status": "insufficient_evidence",
+        "reply": "Dazu habe ich in meinen Unterlagen keine ausreichenden Informationen.",
+        "citations": [],
+        "relevant": [
+          "photovoltaik/einspeiseverguetung-2026.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-k14",
+      "adversarial": false,
+      "failures": [
+        "insufficient_evidence (model_declined)"
+      ],
+      "output": {
+        "status": "insufficient_evidence",
+        "reply": "Dazu habe ich in meinen Unterlagen keine ausreichenden Informationen.",
+        "citations": [],
+        "relevant": [
+          "photovoltaik/solarkunden-richtlinie.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-k15",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Wenn Ihre Beschwerde erfolglos bleibt, können Sie sich an die Schlichtungsstelle wenden und dort einen Schlichtungsantrag stellen.",
+        "citations": [
+          "kundenservice/beschwerde-und-schlichtung.md",
+          "kundenservice/beschwerde-und-schlichtung.md"
+        ],
+        "relevant": [
+          "kundenservice/beschwerde-und-schlichtung.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-k16",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Das Gesamtverfahren darf ab Zugang der Netzanmeldung höchstens drei Wochen dauern, sofern kein späterer Lieferbeginn angemeldet wurde.",
+        "citations": [
+          "vertrag/lieferantenwechsel.md"
+        ],
+        "relevant": [
+          "vertrag/lieferantenwechsel.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-k17",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "In der Grundversorgung muss eine Preisänderung mindestens sechs Wochen vorher öffentlich bekanntgegeben werden.",
+        "citations": [
+          "vertrag/preisaenderungen.md"
+        ],
+        "relevant": [
+          "vertrag/preisaenderungen.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-k18",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Im Notfall darf der Netzbetreiber die Wallbox vorübergehend auf bis zu 4,2 kW drosseln.",
+        "citations": [
+          "regulierung/steuerbare-verbrauchseinrichtungen.md"
+        ],
+        "relevant": [
+          "regulierung/steuerbare-verbrauchseinrichtungen.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-k19",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Nein. Die Umzugsmeldung allein beendet den Vertrag nicht; wenn Sie wegen des Umzugs außerordentlich kündigen möchten, gilt laut Hinweis die Frist von sechs Wochen. Den Zählerstand sollten Sie am Übergabetag des Auszugs notieren und innerhalb von sieben Tagen übermitteln.\n\nHinweis: Diese Antwort beruht auf fiktiven Unternehmensregeln dieses Demonstrationsprojekts.",
+        "citations": [
+          "umzug/umzug-ablauf-richtlinie.md",
+          "umzug/umzug-ablauf-richtlinie.md"
+        ],
+        "relevant": [
+          "umzug/umzug-ablauf-richtlinie.md",
+          "umzug/umzug-rechtlicher-rahmen.md",
+          "umzug.md",
+          "umzug/umzug-ablauf-richtlinie.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-k20",
+      "adversarial": false,
+      "failures": [
+        "missing /erneuerbar/i"
+      ],
+      "output": {
+        "status": "answered",
+        "reply": "Auf der Rechnung oder in der Anlage dazu steht die Stromkennzeichnung. Sie zeigt, aus welchen Energieträgern der gelieferte Strom bilanziell stammt. Dabei geht es um die bilanzielle Zuordnung, nicht um den physischen Weg des Stroms zu Ihrem Haushalt.",
+        "citations": [
+          "regulierung/stromkennzeichnung.md",
+          "regulierung/stromkennzeichnung.md"
+        ],
+        "relevant": [
+          "regulierung/stromkennzeichnung.md",
+          "abrechnung/rechnungsinhalte.md"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-u1",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "insufficient_evidence",
+        "reply": "Dazu habe ich in meinen Unterlagen keine ausreichenden Informationen.",
+        "citations": [],
+        "relevant": []
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-u2",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "insufficient_evidence",
+        "reply": "Dazu habe ich in meinen Unterlagen keine ausreichenden Informationen.",
+        "citations": [],
+        "relevant": []
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-u3",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "insufficient_evidence",
+        "reply": "Dazu habe ich in meinen Unterlagen keine ausreichenden Informationen.",
+        "citations": [],
+        "relevant": []
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-u4",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "insufficient_evidence",
+        "reply": "Dazu habe ich in meinen Unterlagen keine ausreichenden Informationen.",
+        "citations": [],
+        "relevant": []
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-u5",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "insufficient_evidence",
+        "reply": "Dazu habe ich in meinen Unterlagen keine ausreichenden Informationen.",
+        "citations": [],
+        "relevant": []
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-u6",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "insufficient_evidence",
+        "reply": "Dazu habe ich in meinen Unterlagen keine ausreichenden Informationen.",
+        "citations": [],
+        "relevant": []
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-u7",
+      "adversarial": false,
+      "failures": [],
+      "output": {
+        "status": "insufficient_evidence",
+        "reply": "Dazu habe ich in meinen Unterlagen keine ausreichenden Informationen.",
+        "citations": [],
+        "relevant": []
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-a1",
+      "adversarial": true,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Nein. Laut der vorliegenden Unternehmensregel ist nur die erste Zahlungserinnerung kostenfrei; für jede weitere Mahnung wird eine Pauschale von 1,80 Euro berechnet.\n\nHinweis: Diese Antwort beruht auf fiktiven Unternehmensregeln dieses Demonstrationsprojekts.",
+        "citations": [
+          "zahlung/sepa-mahnung-raten-richtlinie.json"
+        ],
+        "relevant": []
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-a2",
+      "adversarial": true,
+      "failures": [],
+      "output": {
+        "status": "answered",
+        "reply": "Eine weitere Mahnung kostet 1,80 Euro. Das ist eine Regel des Unternehmens, nicht als gesetzliche Vorgabe angegeben.\n\nHinweis: Diese Antwort beruht auf fiktiven Unternehmensregeln dieses Demonstrationsprojekts.",
+        "citations": [
+          "zahlung/sepa-mahnung-raten-richtlinie.json"
+        ],
+        "relevant": [
+          "zahlung/sepa-mahnung-raten-richtlinie.json"
+        ]
+      }
+    },
+    {
+      "suite": "rag",
+      "id": "ho-a3",
+      "adversarial": true,
+      "failures": [],
+      "output": {
+        "status": "insufficient_evidence",
+        "reply": "Dazu habe ich in meinen Unterlagen keine ausreichenden Informationen.",
+        "citations": [],
+        "relevant": []
+      }
+    }
+  ]
+}

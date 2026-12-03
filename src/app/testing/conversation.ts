@@ -45,6 +45,7 @@ export function spyAbschlagService(inner = createInMemoryAbschlagService()) {
       return inner.requestEmployeeCallback(input);
     },
     getScheduledAbschlag: (customerId) => inner.getScheduledAbschlag(customerId),
+    findOperation: (operationId) => inner.findOperation(operationId),
   };
   return { service, calls, inner };
 }
@@ -63,6 +64,7 @@ export function failingAfterCommitOnce(inner: AbschlagService): AbschlagService 
     },
     requestEmployeeCallback: inner.requestEmployeeCallback,
     getScheduledAbschlag: inner.getScheduledAbschlag,
+    findOperation: inner.findOperation,
   };
 }
 

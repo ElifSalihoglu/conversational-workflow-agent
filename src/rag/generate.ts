@@ -1,6 +1,7 @@
 /*
  * Grounded answer generation over retrieved chunks, with citations. Independent
- * of chat and workflow code; nothing user-facing calls it yet.
+ * of chat and workflow code; the chat reaches it only through the knowledge
+ * service, and only with RAG enabled.
  *
  * The model only proposes: code selects the evidence (relevance gate, context
  * budget), accepts only citation ids it handed out, and builds the source
@@ -16,6 +17,7 @@ import { z } from "zod";
 import type { Citation } from "../contract/chatApi";
 import { getOpenAIClient, requestStructuredOutput, responseFailureCategory } from "../llm/openai";
 import type { LlmCallContext, LlmErrorCategory, ReliabilityDeps } from "../llm/reliability";
+import { completeSentences, partialJsonString } from "../llm/streaming";
 import { noopLogger } from "../observability/logger";
 import { estimateTokens } from "./chunk";
 import { sanitizeQuery, type RetrievedChunk } from "./retrieve";
@@ -47,8 +49,6 @@ export class RelevanceGateError extends Error {
   }
 }
 
-export type { Citation } from "../contract/chatApi";
-
 export type GroundedAnswer =
   | { readonly status: "answered"; readonly reply: string; readonly citations: readonly Citation[] }
   | {
@@ -77,11 +77,14 @@ export type AnswerGenerator = (
   options?: GenerateOptions,
 ) => Promise<GroundedAnswer>;
 
+// The output follows this order, so a streamed answer's citations are known before its text.
 const AnswerSchema = z.object({
   outcome: z.enum(["answer", "insufficient_evidence"]),
-  answer: z.string(),
   citationIds: z.array(z.string()),
+  answer: z.string(),
 });
+
+const DRAFT_START = /^\s*\{\s*"outcome"\s*:\s*"answer"\s*,\s*"citationIds"\s*:\s*(\[[^\]]*\])\s*,\s*"answer"\s*:\s*"/;
 
 const INSTRUCTIONS = [
   "You answer a customer question for a German energy provider, in German.",
@@ -101,8 +104,8 @@ const INSTRUCTIONS = [
   "Fields:",
   "- outcome: `answer` if the evidence directly answers the question, otherwise `insufficient_evidence`.",
   "  Topic similarity is not sufficient. If the evidence answers only part of the question or contradicts itself, use `insufficient_evidence`.",
-  "- answer: a short, polite answer without evidence ids in the text. Empty for `insufficient_evidence`.",
   "- citationIds: the ids of every excerpt the answer relies on. Empty for `insufficient_evidence`.",
+  "- answer: a short, polite answer without evidence ids in the text. Empty for `insufficient_evidence`.",
   "You cannot perform actions or change anything; never claim that you did.",
 ].join("\n");
 
@@ -256,6 +259,20 @@ export function createAnswerGenerator({
     supplied = evidence.length;
     if (evidence.length === 0) return insufficient("no_evidence");
 
+    const citedChunks = (citations: readonly Citation[]) =>
+      evidence.filter(({ id }) => citations.some((citation) => citation.id === id)).map(({ chunk }) => chunk);
+    const withNotices = (answer: string, citations: readonly Citation[]) =>
+      [answer, ...provenanceNotices(citedChunks(citations), today)].join("\n\n");
+    // A preview passes the same citation check as the answer, and carries the same notices.
+    const { onDraft } = call;
+    const onText = onDraft && ((output: string) => {
+      const start = DRAFT_START.exec(output);
+      if (!start) return;
+      const draft = completeSentences(partialJsonString(output.slice(start[0].length))).trim();
+      const citations = draft === "" ? null : resolveCitations(draft, JSON.parse(start[1]!) as string[], evidence);
+      if (citations !== null) onDraft(withNotices(draft, citations));
+    });
+
     let response;
     try {
       response = await requestStructuredOutput(
@@ -266,6 +283,7 @@ export function createAnswerGenerator({
           schema: AnswerSchema,
           name: "grounded_answer",
           component: "rag_answer",
+          ...(onText ? { onText } : {}),
         },
         (cause, category) => new GenerationRequestError(category, cause),
         call,
@@ -284,7 +302,6 @@ export function createAnswerGenerator({
     if (answer === "") return unavailable("invalid_output");
     const citations = resolveCitations(answer, output.citationIds, evidence);
     if (citations === null) return unavailable("invalid_citations");
-    const cited = evidence.filter(({ id }) => citations.some((citation) => citation.id === id)).map(({ chunk }) => chunk);
-    return finish({ status: "answered", reply: [answer, ...provenanceNotices(cited, today)].join("\n\n"), citations });
+    return finish({ status: "answered", reply: withNotices(answer, citations), citations });
   };
 }

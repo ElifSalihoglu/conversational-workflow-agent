@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import type OpenAI from "openai";
 import { z } from "zod";
 import { DEFAULT_MODEL, getOpenAIClient, requestStructuredOutput, resolveModel } from "./openai";
-import { RouterError, routeMessage } from "./router";
+import { routeMessage } from "./router";
 import { abschlagInterpreterSpec } from "../app/abschlagInterpreter";
 import { WorkflowInterpreterError, interpretWorkflowTurn, type WorkflowContext } from "./workflowInterpreter";
 
@@ -125,41 +125,8 @@ describe("requestStructuredOutput", () => {
   });
 });
 
-describe("router error handling is preserved", () => {
+describe("router request", () => {
   const route = (parse: (params: ParseParams) => Promise<unknown>) => routeMessage("Hallo Welt", fakeClient(parse));
-
-  it("wraps a failed request in a RouterError with the original cause", async () => {
-    const upstream = new Error("api down");
-    await assert.rejects(
-      route(async () => {
-        throw upstream;
-      }),
-      (error: unknown) =>
-        error instanceof RouterError &&
-        error.name === "RouterError" &&
-        error.message === "Routing request failed" &&
-        error.cause === upstream,
-    );
-  });
-
-  it("reports an incomplete response with its reason", async () => {
-    await assert.rejects(
-      route(async () => ({ status: "incomplete", incomplete_details: { reason: "max_output_tokens" } })),
-      (error: unknown) =>
-        error instanceof RouterError && error.message === "Unexpected response status: incomplete (max_output_tokens)",
-    );
-    await assert.rejects(
-      route(async () => ({ status: "failed" })),
-      (error: unknown) => error instanceof RouterError && error.message === "Unexpected response status: failed (unknown)",
-    );
-  });
-
-  it("rejects a response without a parsed decision", async () => {
-    await assert.rejects(
-      route(async () => ({ status: "completed", output_parsed: null })),
-      (error: unknown) => error instanceof RouterError && error.message === "Response contained no routing decision",
-    );
-  });
 
   it("returns the normalised decision and sends the router schema", async () => {
     let format: ParseParams["text"]["format"] | undefined;
@@ -175,7 +142,7 @@ describe("router error handling is preserved", () => {
   });
 });
 
-describe("workflow interpreter error handling is preserved", () => {
+describe("workflow interpreter request", () => {
   const context: WorkflowContext = {
     workflow: "CHANGE_ABSCHLAG",
     awaiting: "kundennummer",

@@ -116,6 +116,7 @@ describe("two workflows on one engine", () => {
     let failures = 1;
     const flaky: CallbackService & { scheduledCallbacks: typeof inner.scheduledCallbacks } = {
       scheduledCallbacks: inner.scheduledCallbacks,
+      findOperation: inner.findOperation,
       scheduleCallback: async (input) => {
         if (failures-- > 0) throw new Error("storage unavailable");
         return inner.scheduleCallback(input);

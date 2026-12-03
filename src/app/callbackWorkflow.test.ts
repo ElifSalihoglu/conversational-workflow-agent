@@ -5,9 +5,11 @@ import type { WorkflowInterpreter } from "../llm/workflowInterpreter";
 import { WorkflowInterpreterError } from "../llm/workflowInterpreter";
 import { MAX_AUTH_ATTEMPTS } from "../workflow/credentials";
 import { IdempotencyConflictError } from "./abschlagService";
+import { CALLBACK_MESSAGES } from "./callbackMessages";
 import { createInMemoryCallbackService } from "./callbackService";
 import type { ChatTurn } from "./chat";
 import { createConversation } from "./testing/conversation";
+import { WORKFLOW_MESSAGES } from "./workflowMessages";
 
 // Lifecycle behavior shared with the Abschlag workflow (cancel, resume, FAQ interruptions) is covered by the
 // existing workflow tests through the engine; this file covers what is specific to the callback workflow.
@@ -96,6 +98,37 @@ describe("SCHEDULE_CALLBACK workflow", () => {
     const question = await say("Was kostet der Tarif?");
     assert.notEqual(question.response.type, "callback_scheduled");
     assert.equal(question.response.type === "workflow_prompt" && question.response.awaiting, "topic");
+  });
+
+  it("never takes one number as both Kundennummer and PLZ", async () => {
+    const proposing: WorkflowInterpreter = async () => ({ kind: "SLOT_VALUES", values: { kundennummer: "48213", plz: "48213" } });
+    const { say, events, state, callback } = setup(proposing);
+    await say("Rückruf zum Tarif nachmittags");
+    await say("Ich glaube, es war 48213, oder so ähnlich");
+    const current = state();
+    assert.ok(current.status === "active");
+    assert.deepEqual(current.workflow.credentials, { status: "collecting", kundennummer: null, plz: null });
+    assert.ok(events.some((e) => e.event === "workflow.candidate_discarded" && e.fields.reason === "conflict"));
+    assert.deepEqual(callback.scheduledCallbacks, []);
+  });
+
+  it("explains an invalid credential and asks for it again", async () => {
+    const { say, callback } = setup();
+    await say("Rückruf zum Tarif nachmittags");
+    const turn = await say("Meine PLZ ist 123");
+    assert.deepEqual(turn.response, { type: "workflow_prompt", reply: WORKFLOW_MESSAGES.invalid.plz, awaiting: "plz" });
+    assert.deepEqual(callback.scheduledCallbacks, []);
+  });
+
+  it("asks to separate a general question from a labelled credential, applying neither", async () => {
+    const { say, state, callback } = setup(async () => ({ kind: "GENERAL" }));
+    await say("Rückruf zum Tarif nachmittags");
+    const before = state();
+    const turn = await say("Meine Kundennummer ist 48213, was ist eigentlich eine Wärmepumpe?");
+    assert.equal(turn.response.type, "clarification");
+    assert.ok(turn.response.reply.startsWith(CALLBACK_MESSAGES.mixedIntent));
+    assert.deepEqual(state(), before);
+    assert.deepEqual(callback.scheduledCallbacks, []);
   });
 });
 

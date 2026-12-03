@@ -11,6 +11,9 @@ const euro = new Intl.NumberFormat('de-DE', {
 export const formatMonthlyAmount = (amount: number): string =>
   `${euro.format(amount)} / Monat`
 
-/** "umzug.md · Umzug > Umzug melden", "zaehlerablesung.pdf · Seite 2" */
-export const formatSource = ({ sourceId, section, page }: Citation): string =>
-  [sourceId, section, page === undefined ? undefined : `Seite ${page}`].filter(Boolean).join(' · ')
+/** The section if there is one, else the file: "Umzug > Umzug melden", "zaehlerablesung.pdf" */
+export const formatSourceTitle = ({ sourceId, section }: Citation): string => section || sourceId
+
+/** Where it is, beyond the title: "umzug.md", "zaehlerablesung.pdf · Seite 2", "Seite 2" */
+export const formatSourceDetail = ({ sourceId, section, page }: Citation): string =>
+  [section ? sourceId : undefined, page === undefined ? undefined : `Seite ${page}`].filter(Boolean).join(' · ')

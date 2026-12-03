@@ -238,8 +238,12 @@ describe("chat server", () => {
     }
     const tooLong = await postChat(JSON.stringify({ message: "x".repeat(1001) }));
     assert.equal(tooLong.status, 400);
+    // A valid message in an oversized body is rejected before it is parsed.
+    const oversized = await postChat(JSON.stringify({ message: "faq", padding: "x".repeat(10_000) }));
+    assert.equal(oversized.status, 400);
+    assert.equal(routerCalls, 0);
     assert.ok(logs.every((l) => l.event === "chat.invalid_request"));
-    assert.equal(logs.length, 6);
+    assert.equal(logs.length, 7);
   });
 
   it("serves only POST /api/chat: no UI, no static files", async () => {

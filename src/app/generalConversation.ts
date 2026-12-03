@@ -3,6 +3,7 @@ import { redactChatContext, type ConversationMessage, type GeneralExchange } fro
 import { sanitizeForGeneration } from "../conversation/sanitize";
 import type { ConversationGenerator } from "../llm/conversation";
 import { isDegradable, llmErrorCategory, type LlmCallContext } from "../llm/reliability";
+import { completeSentences } from "../llm/streaming";
 import { elapsedMs, type EventLogger } from "../observability/logger";
 import { isAccountSpecific, outputViolation } from "./conversationGuard";
 
@@ -27,6 +28,8 @@ export type GeneralTurnInput = {
   readonly secrets?: readonly string[] | undefined;
   /** Appended after any reply: what a paused workflow still needs. */
   readonly resume?: string | undefined;
+  /** Receives checked previews of the answer while it is generated; the result replaces them. */
+  readonly onDraft?: ((text: string) => void) | undefined;
 };
 
 export type GeneralTurnResult = {
@@ -36,7 +39,7 @@ export type GeneralTurnResult = {
 };
 
 export async function answerGeneral(message: string, input: GeneralTurnInput): Promise<GeneralTurnResult> {
-  const { converse, chatContext, summary = "", log, llm, declineReply, unavailableReply, resume, secrets = [] } = input;
+  const { converse, chatContext, summary = "", log, llm, declineReply, unavailableReply, resume, secrets = [], onDraft } = input;
   const suffix = resume === undefined ? "" : `\n\n${resume}`;
   const start = performance.now();
   const sanitized = sanitizeForGeneration(message, secrets);
@@ -62,6 +65,17 @@ export async function answerGeneral(message: string, input: GeneralTurnInput): P
     return fallback(declineReply);
   }
 
+  // Only finished sentences that pass the output guard are previewed.
+  const call: LlmCallContext | undefined = onDraft
+    ? {
+        ...llm,
+        onDraft: (raw) => {
+          const draft = completeSentences(raw).trim();
+          if (draft !== "" && outputViolation(draft) === null) onDraft(draft);
+        },
+      }
+    : llm;
+
   let generated;
   try {
     generated = await converse(
@@ -70,7 +84,7 @@ export async function answerGeneral(message: string, input: GeneralTurnInput): P
         context: redactChatContext(chatContext, secrets),
         ...(summary === "" ? {} : { summary: sanitizeForGeneration(summary, secrets).text }),
       },
-      llm,
+      call,
     );
   } catch (error) {
     const category = llmErrorCategory(error);

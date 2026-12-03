@@ -1,5 +1,8 @@
-# Local vector store for the RAG feature. The app itself runs on the host.
-# Requires RAG_DB_PASSWORD (set it in .env). Start: docker compose up -d --wait
+# Local demo, published on 127.0.0.1 only. Not a production setup.
+# Requires RAG_DB_PASSWORD (set it in .env). The app creates the schema itself (db/migrations/).
+#   Database only (app on the host):  docker compose up -d --wait
+#   Whole app:                        docker compose --profile app up -d --build --wait
+#   Stop:                             docker compose --profile app down
 services:
   postgres:
     image: pgvector/pgvector:pg17
@@ -11,10 +14,59 @@ services:
       - "127.0.0.1:${RAG_DB_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      # Runs only on the first start with an empty volume.
-      - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U rag -d rag"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    profiles: [app]
+    build:
+      context: .
+      target: backend
+    environment:
+      HOST: 0.0.0.0
+      # The frontend container reaches the backend under its service name.
+      ALLOWED_HOSTS: backend
+      # The password goes into a URL: use only letters, digits, "-" and "_".
+      DATABASE_URL: postgresql://rag:${RAG_DB_PASSWORD}@postgres:5432/rag
+      # demo: nothing is sent to OpenAI. live: paid calls, needs OPENAI_API_KEY.
+      LLM_MODE: ${LLM_MODE:-demo}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      OPENAI_TIMEOUT_MS: ${OPENAI_TIMEOUT_MS:-}
+      OPENAI_TOTAL_TIMEOUT_MS: ${OPENAI_TOTAL_TIMEOUT_MS:-}
+      OPENAI_MAX_ATTEMPTS: ${OPENAI_MAX_ATTEMPTS:-}
+      # Not enabled: the evaluation did not support it, and no relevance gate is configured (docs/rag.md).
+      RAG_ENABLED: "false"
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    # Longer than the server's own shutdown timeout (30 s).
+    stop_grace_period: 35s
+
+  frontend:
+    profiles: [app]
+    build:
+      context: .
+      target: frontend
+    environment:
+      API_PROXY_TARGET: http://backend:3000
+    ports:
+      - "127.0.0.1:${WEB_PORT:-5173}:5173"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 5s
       timeout: 5s
       retries: 10

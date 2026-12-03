@@ -13,7 +13,6 @@ import type { Customer } from "../domain/customer";
 import type { EventLogger } from "../observability/logger";
 import { authenticateStep, initialCredentials, MAX_AUTH_ATTEMPTS } from "../workflow/credentials";
 import { executionCue } from "../workflow/cues";
-import { continueWorkflow, remindWorkflow, startWorkflow } from "../workflow/engine";
 import type {
   CandidateValues,
   ChatTurn,
@@ -50,7 +49,6 @@ import { WORKFLOW_MESSAGES } from "./workflowMessages";
  */
 
 export { MAX_AUTH_ATTEMPTS };
-export type { ChatTurn };
 
 export type AbschlagServices = { readonly abschlag: AbschlagService };
 
@@ -184,6 +182,19 @@ export const abschlagWorkflow: WorkflowDefinition<
     // A new workflow always starts unverified, unless this very turn authenticated.
     return isStart ? { ...result, account: result.account ?? UNVERIFIED } : result;
   },
+  async recover({ operationId }, { abschlag, log }) {
+    const done = await abschlag.findOperation(operationId);
+    if (done === null) return null;
+    log.info("workflow.recovered", { outcome: done.kind, operationId });
+    const reply = (text: string) => `${WORKFLOW_MESSAGES.alreadyExecuted} ${text}`;
+    return {
+      response:
+        done.kind === "change_scheduled"
+          ? { type: "abschlag_changed", reply: reply(WORKFLOW_MESSAGES.changed(done.newAmount)), newAmount: done.newAmount }
+          : { type: "employee_callback", reply: reply(WORKFLOW_MESSAGES.employeeCallback) },
+      state: IDLE,
+    };
+  },
   pending: pendingResponse,
   contextFor: toWorkflowContext,
   secrets: knownCredentialValues,
@@ -194,30 +205,6 @@ export const abschlagWorkflow: WorkflowDefinition<
     operationId: workflow.operationId,
   }),
 };
-
-// Entry points kept for callers and tests that predate the generic engine.
-
-/** Starts a new workflow after the router proposed CHANGE_ABSCHLAG. */
-export const startChangeAbschlag = (
-  proposedAmount: number | null,
-  message: string,
-  operationId: string,
-  deps: WorkflowDependencies,
-  history: readonly ConversationMessage[] = [],
-): Promise<ChatTurn> =>
-  startWorkflow(abschlagWorkflow, { operationId, message, routerHint: proposedAmount }, deps, history);
-
-/** Repeats the prompt for the next missing slot after a small-talk acknowledgement. */
-export const remindChangeAbschlag = (workflow: ChangeAbschlagWorkflow, acknowledgement: string): ChatTurn =>
-  remindWorkflow(abschlagWorkflow, workflow, acknowledgement);
-
-/** Handles a message while the workflow is active. Never calls the entry router. */
-export const continueChangeAbschlag = (
-  current: ChangeAbschlagWorkflow,
-  message: string,
-  deps: WorkflowDependencies,
-  history: readonly ConversationMessage[] = [],
-): Promise<ChatTurn> => continueWorkflow(abschlagWorkflow, current, message, deps, history);
 
 /** "Nicht auf 90 Euro" while 90 is collected: the amount is invalid until a new one is given. */
 function withoutRejectedAmount(
@@ -367,7 +354,7 @@ async function processMessage(
 
   // Authenticate as soon as both credentials are present; they are cleared either way.
   if (!unresolved) {
-    const step = authenticateStep(workflow, workflow.operationId, log);
+    const step = authenticateStep(workflow, workflow.operationId, log, deps.authThrottle);
     switch (step.kind) {
       case "skipped":
         break;
