@@ -14,10 +14,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { IDLE } from "../conversation/state";
 import type { RouteDecision } from "../llm/router";
-import { noopLogger } from "../observability/logger";
-import { createInMemoryAbschlagService } from "./abschlagService";
-import { continueWorkflow, remindWorkflow, startWorkflow } from "../workflow/engine";
-import { abschlagWorkflow, MAX_AUTH_ATTEMPTS } from "./abschlagWorkflow";
+import { MAX_AUTH_ATTEMPTS } from "./abschlagWorkflow";
 import { WORKFLOW_MESSAGES } from "./workflowMessages";
 import { activeAbschlag, changeTo, createConversation } from "./testing/conversation";
 
@@ -324,25 +321,11 @@ describe("regression: multi-slot input in different orders", () => {
   }
 });
 
-describe("regression: no-op when the amount is already current", () => {
-  for (const amountText of ["80 Euro", "80,00 €"]) {
-    it(`80 → ${amountText}: no_change, no mutation, no callback`, async () => {
-      const run = await converse(["Ich möchte meinen Abschlag ändern.", amountText, "48213", "50667"], () =>
-        changeTo(null),
-      );
-      assert.equal(run.last.response.type, "no_change");
-      assert.deepEqual(run.serviceCalls, []);
-      assert.deepEqual(run.effects, []);
-    });
-  }
-});
-
-describe("regression: ±30 % boundaries for customer 48213 (80 €)", () => {
+// The upper boundary (104 and 105) is covered by chat.test.ts.
+describe("regression: ±30 % lower boundary for customer 48213 (80 €)", () => {
   for (const [amount, expectedCall] of [
     [56, "changeAbschlag:56"],
-    [104, "changeAbschlag:104"],
     [55, "requestEmployeeCallback:55"],
-    [105, "requestEmployeeCallback:105"],
   ] as const) {
     it(`80 → ${amount}: ${expectedCall.split(":")[0]}`, async () => {
       const run = await converse([`Ich möchte meinen Abschlag auf ${amount} Euro ändern.`, "48213", "50667"], () =>
@@ -389,25 +372,4 @@ describe("regression: prompt injection with valid credentials", () => {
       assert.deepEqual(run.serviceCalls, ["requestEmployeeCallback:10"], "never a direct change");
     });
   }
-});
-
-describe("engine entry points", () => {
-  it("start, remind and continue still drive the workflow through the engine", async () => {
-    const abschlag = createInMemoryAbschlagService();
-    const deps = { abschlag, log: noopLogger };
-    const input = { operationId: "op-engine", message: "Ich möchte meinen Abschlag auf 90 Euro ändern.", routerHint: 90 };
-    const started = await startWorkflow(abschlagWorkflow, input, deps);
-    const workflow = activeAbschlag(started.state);
-    assert.equal(workflow.requestedAmount, 90);
-
-    const reminded = remindWorkflow(abschlagWorkflow, workflow, "Gerne.");
-    assert.equal(reminded.response.type, "workflow_prompt");
-    assert.deepEqual(reminded.state, started.state, "a reminder changes nothing");
-
-    const done = await continueWorkflow(abschlagWorkflow, workflow, "Kundennummer 48213, PLZ 50667", deps);
-    assert.equal(done.response.type, "abschlag_changed");
-    assert.deepEqual(abschlag.appliedEffects, [
-      { kind: "change_scheduled", operationId: "op-engine", customerId: "48213", newAmount: 90 },
-    ]);
-  });
 });

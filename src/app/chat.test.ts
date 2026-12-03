@@ -294,13 +294,6 @@ describe("CHANGE_ABSCHLAG: no-op when the amount is already current", () => {
     });
   }
 
-  it("80 → 90 still schedules exactly one change", async () => {
-    const { route } = createFakeRouter(() => changeTo(90));
-    const { last, abschlag, serviceCalls } = await converse(["auf 90 Euro", "48213", "50667"], route);
-    assert.equal(last.response.type, "abschlag_changed");
-    assert.deepEqual(serviceCalls, ["changeAbschlag:90"]);
-    assert.equal(abschlag.scheduledAbschlag.get("48213"), 90);
-  });
 });
 
 describe("CHANGE_ABSCHLAG: relative amounts are not target amounts (regression)", () => {

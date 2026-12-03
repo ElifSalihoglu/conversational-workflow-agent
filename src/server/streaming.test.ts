@@ -124,6 +124,21 @@ describe("streaming", () => {
     assert.equal(set.mock.callCount(), 0);
   });
 
+  it("never takes a draft as the answer when the stream ends without a result", async (t) => {
+    const draft = JSON.stringify({ event: "draft", text: "Eins." });
+    const final = JSON.stringify({ event: "final", response: { conversationId: "c", type: "general", reply: "Eins." } });
+    // Cut off after a draft, and in the middle of the closing line.
+    for (const body of [`${draft}\n`, `${draft}\n${final.slice(0, -5)}`]) {
+      t.mock.method(globalThis, "fetch", async () => new Response(body, { headers: { "Content-Type": "application/x-ndjson" } }));
+      const drafts: string[] = [];
+      await assert.rejects(
+        sendChatMessage("Frage", null, (text) => drafts.push(text)),
+        (error: unknown) => error instanceof ChatApiError && error.message === "The stream ended without a result",
+      );
+      assert.deepEqual(drafts, ["Eins."]);
+    }
+  });
+
   it("answers workflow turns as plain JSON, identical with and without streaming", async (t) => {
     const converse = generator(model(answer(REPLY)));
     const streamed = await setup(t, { converse });

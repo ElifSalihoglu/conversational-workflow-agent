@@ -561,6 +561,15 @@ describe("negation and correction words do not authorize a rejected amount", () 
     }
   }
 
+  it("an amount rejected in the first message is not taken, even if the router proposes it", async () => {
+    const run = await converse(["Ändern Sie meinen Abschlag, aber nicht auf 90 Euro.", CREDS], {
+      route: () => ({ intent: "CHANGE_ABSCHLAG", requestedAmount: 90 }),
+      interpret: null,
+    });
+    for (const turn of run.turns) assert.equal(activeAbschlag(turn.state).requestedAmount, null);
+    assert.deepEqual(run.serviceCalls, []);
+  });
+
   it("a rejected amount does not replace a known amount", async () => {
     const run = await converse(["Ich möchte meinen Abschlag auf 100 Euro ändern.", "Nicht 90 Euro."], { route: () => ({ intent: "CHANGE_ABSCHLAG", requestedAmount: 100 }), interpret: null });
     assert.equal(activeAbschlag(run.last.state).requestedAmount, 100);

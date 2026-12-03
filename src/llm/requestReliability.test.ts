@@ -261,7 +261,9 @@ describe("components keep their errors and record the category", () => {
       (e: unknown) => e instanceof RouterError && e.message === "Unexpected response status: incomplete (max_output_tokens)" && e.category === "incomplete",
     );
     await assert.rejects(route(scripted([refusal]).client), (e: unknown) => e instanceof RouterError && e.message === "Response contained no routing decision" && e.category === "refusal");
-    await assert.rejects(route(scripted([invalid]).client), (e: unknown) => e instanceof RouterError && e.category === "invalid_output");
+    await assert.rejects(route(scripted([invalid]).client), (e: unknown) => e instanceof RouterError && e.message === "Response contained no routing decision" && e.category === "invalid_output");
+    // A status without details is reported as such.
+    await assert.rejects(route(scripted([{ status: "failed" }]).client), (e: unknown) => e instanceof RouterError && e.message === "Unexpected response status: failed (unknown)" && e.category === "incomplete");
     for (const [response, category] of [
       [incomplete, "incomplete"],
       [refusal, "refusal"],

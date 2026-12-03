@@ -75,10 +75,10 @@ npx tsx src/rag/ingestCli.ts --dry-run   # offline: load and chunk the knowledge
 ## Testing
 
 ```bash
-npm test    # 631 tests in 41 files, no API key, network or database needed
+npm test    # 630 tests in 43 files, no API key, network or database needed
 ```
 
-- **Verified:** the deterministic tests (latest run: 631 passed, 0 skipped, mocked clients), backend typecheck, frontend lint and build, and `npm audit` for both packages (no findings on 2026-12-03).
+- **Verified:** the deterministic tests (latest run: 630 passed, 0 skipped, mocked clients; 99.02 % line and 95.78 % branch coverage), backend typecheck, frontend lint and build, and `npm audit` for both packages (no findings on 2026-12-03).
 - **PostgreSQL integration tests** (`npm run test:rag`, needs `RAG_TEST_DATABASE_URL`) and for persistence (`npm run test:db`) are separate: 7 of 7 and 5 of 5 passed on 2026-12-03. Pruning is tested only against the in-memory store.
 - **Shared harness:** the workflow tests run conversations through `src/app/testing/conversation.ts`, which fakes only the LLM components.
 - **Live evaluation:** `npm run eval:final` is free and only validates the datasets and estimates cost. The paid run (once, 2026-12-03, 325 requests, 0.195 USD) is reported below.
